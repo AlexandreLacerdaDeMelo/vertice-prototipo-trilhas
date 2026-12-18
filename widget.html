@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · widget Minhas trilhas · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, icon, esc } = V;
+    V.shell('dashboard');
+    const cursando = V.allTrails().filter((t) => V.realEnrollment(t) && !t.owner && !V.isTeacherOf(t) && !V.isDone(t));
+    const criadas = V.allTrails().filter((t) => t.owner);
+    document.getElementById('main').innerHTML = `
+      ${V.hero({ eyebrow: 'Dashboard', title: 'Bom dia, Alexandre', sub: 'Prévia do widget de Trilhas (US-027). Os outros widgets ficam fora deste protótipo.' })}
+      <div class="dash-grid">
+        <section class="card widget" aria-labelledby="w-title">
+          <div class="widget-head"><div><span class="eyebrow">Widget</span><h3 id="w-title">Minhas trilhas</h3></div><a href="index.html" class="icon-btn" aria-label="Abrir Trilhas">${icon('arrowRight')}</a></div>
+          <div class="widget-row" style="padding-bottom:4px"><span class="eyebrow">Cursando</span></div>
+          ${cursando.map((t) => `<a class="widget-row" href="cursar.html?id=${t.id}"><b>${esc(t.title)}</b>${V.bar(V.progress(t))}</a>`).join('') || '<div class="widget-row soft">Nenhuma em andamento.</div>'}
+          <div class="widget-row" style="padding-bottom:4px"><span class="eyebrow">Criadas por mim</span></div>
+          ${criadas.map((t) => { const n = V.pendingFor(t.id); return `<a class="widget-row" href="supervisao.html?id=${t.id}&tab=correcoes" style="flex-direction:row;justify-content:space-between;align-items:center"><b>${esc(t.title)}</b>${n ? `<span class="badge badge--warning">${n} a corrigir</span>` : '<span class="badge badge--success">Em dia</span>'}</a>`; }).join('')}
+        </section>
+        <div class="ghost-widget">Widget de cursos (fora do protótipo)</div>
+        <div class="ghost-widget">Widget de tarefas (fora do protótipo)</div>
+      </div>`;
+  </script>
+</body>
+</html>

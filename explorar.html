@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Explorar trilhas · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, DATA, allTrails, trailCard, icon, esc, $, $$ } = V;
+    V.shell();
+    // Catálogo: públicas + de turma com acesso; privadas só por link (UC-017); ocultas pela moderação saem.
+    const catalog = allTrails().filter((t) => t.visibility !== 'privada' && t.status === 'publicada' && V.hasAccess(t)
+      && !state.reports.some((r) => r.trailId === t.id && r.decision === 'ocultar'));
+    const byDisc = (id) => catalog.filter((t) => t.kind === 'disciplina' && t.disciplineId === id);
+    const byExt = (id) => catalog.filter((t) => t.kind === 'extensao' && t.extensionId === id);
+    const livres = () => catalog.filter((t) => t.kind === 'livre');
+    const myRole = (discId) => { const c = DATA.courses.find((x) => x.disciplineId === discId); return c ? c.role : null; };
+    const ui = { q: '', tipo: V.param('tipo') || 'todas' };
+
+    const discTile = (d, i) => {
+      const n = byDisc(d.id).length, role = myRole(d.id);
+      return `<a class="coll ${n ? '' : 'is-empty'} ${role ? 'is-mine' : ''}" href="colecao.html?disc=${d.id}" style="--i:${i}">
+        <span class="eyebrow">${esc(d.code)} · ${esc(d.period)}</span><span class="coll-name">${esc(d.name)}</span>
+        ${role ? `<span class="badge ${role === 'professor' ? 'badge--teacher' : 'badge--info'}" style="align-self:flex-start">${icon(role === 'professor' ? 'grad' : 'book')}${role === 'professor' ? 'Você leciona' : 'Sua turma'}</span>` : ''}
+        <span class="coll-meta"><span>${n ? `${n} trilha${n > 1 ? 's' : ''}` : 'Nenhuma trilha ainda'}</span>${icon('arrowRight', 'icon-sm')}</span></a>`;
+    };
+    const extCard = (x, i, feature) => {
+      const ts = byExt(x.id);
+      return `<a class="ext-card ${feature ? 'ext-feature' : ''}" href="colecao.html?ext=${x.id}" style="--i:${i}">
+        <div class="cover cover--${x.cover}" aria-hidden="true"><span class="cover-glyph">${esc(x.glyph)}</span></div>
+        <div class="ext-card-body"><span class="eyebrow">Projeto de extensão${feature ? ' · em destaque' : ''}</span><span class="coll-name" style="${feature ? 'font-size:24px;line-height:32px' : ''}">${esc(x.name)}</span>
+          <span class="soft" style="font-size:13px">${esc(feature ? x.about : x.tagline)}</span>
+          ${feature ? `<div class="badges">${ts.slice().sort((a, b) => (a.order ?? 99) - (b.order ?? 99)).map((t) => `<span class="badge badge--ext">${esc(t.title)}</span>`).join('')}</div>` : ''}
+          <span class="coll-meta"><span>${ts.length} trilha${ts.length === 1 ? '' : 's'} · ${ts.reduce((a, t) => a + t.participants, 0)} participantes</span>${icon('arrowRight', 'icon-sm')}</span></div></a>`;
+    };
+    const section = (eyebrow, title, body, extra = '') => `<section class="section"><div class="section-head"><div><span class="eyebrow">${eyebrow}</span><h2>${title}</h2></div>${extra}</div>${body}</section>`;
+    const grid = (list) => list.length ? `<div class="grid">${list.map((t, i) => trailCard(t, i)).join('')}</div>` : '<div class="empty">Nenhuma trilha aqui ainda.</div>';
+
+    document.getElementById('main').innerHTML = `
+      ${V.hero({ eyebrow: 'Trilhas / Explorar', title: 'Catálogo de trilhas', sub: 'Trilhas das disciplinas do campus, dos projetos de extensão e de temas livres. Qualquer pessoa pode iniciar.' })}
+      ${V.subnav('explorar')}
+      <div class="row" style="margin-bottom:var(--ds-space-4)">
+        <div class="search">${icon('search')}<label class="sr-only" for="q">Buscar trilhas, disciplinas ou projetos</label><input id="q" class="input" type="search" placeholder="Buscar trilhas, disciplinas ou projetos de extensão" autocomplete="off"><span class="kbd" aria-hidden="true">/</span></div>
+      </div>
+      <div class="pills" role="group" aria-label="Tipo de trilha" style="margin-bottom:var(--ds-space-6)">
+        ${[['todas', 'Tudo'], ['disciplina', 'Disciplinas do campus'], ['extensao', 'Extensão universitária'], ['livre', 'Tema livre']].map(([k, l]) => `<button class="pill" type="button" data-tipo="${k}" aria-pressed="${ui.tipo === k}">${l}</button>`).join('')}
+      </div>
+      <div id="content"></div>
+      <div class="alert alert--info">${icon('lock')}<span>Trilhas <b>privadas</b> não aparecem aqui: entra-se nelas por link de convite. Trilhas de turma só aparecem para quem é da turma.</span></div>`;
+
+    function render() {
+      const q = ui.q.trim().toLowerCase();
+      const box = $('#content');
+      if (q) {
+        const ts = catalog.filter((t) => [t.title, t.finalProject, V.contextOf(t).label, t.author.name].join(' ').toLowerCase().includes(q));
+        const ds = (DATA.disciplines || []).filter((d) => `${d.name} ${d.code}`.toLowerCase().includes(q));
+        const xs = (DATA.extensions || []).filter((x) => x.name.toLowerCase().includes(q));
+        box.innerHTML = `${xs.length || ds.length ? section('Coleções', 'Projetos e disciplinas', `<div class="coll-grid">${xs.map((x, i) => `<a class="coll is-mine" href="colecao.html?ext=${x.id}" style="--i:${i}"><span class="eyebrow">Extensão</span><span class="coll-name">${esc(x.name)}</span><span class="coll-meta"><span>${byExt(x.id).length} trilhas</span>${icon('arrowRight', 'icon-sm')}</span></a>`).join('')}${ds.map(discTile).join('')}</div>`) : ''}
+          ${section(`${ts.length} trilha${ts.length === 1 ? '' : 's'}`, 'Resultados', ts.length ? grid(ts) : '<div class="empty"><h3>Nada encontrado</h3><p>Tente outro nome.</p></div>')}`;
+        return;
+      }
+      const exts = DATA.extensions || [], discs = DATA.disciplines || [];
+      const discSorted = [...discs].sort((a, b) => (myRole(b.id) ? 1 : 0) - (myRole(a.id) ? 1 : 0) || byDisc(b.id).length - byDisc(a.id).length);
+      if (ui.tipo === 'disciplina') {
+        box.innerHTML = section('Disciplinas do campus', 'Escolha uma disciplina', `<div class="coll-grid">${discSorted.map(discTile).join('')}</div>`)
+          + discSorted.filter((d) => byDisc(d.id).length).map((d) => section(esc(d.code), `<a href="colecao.html?disc=${d.id}" style="color:inherit;text-decoration:none">${esc(d.name)}</a>`, grid(byDisc(d.id)))).join('');
+      } else if (ui.tipo === 'extensao') {
+        box.innerHTML = section('Extensão universitária', 'Projetos de extensão', `<div class="stack">${exts.map((x, i) => extCard(x, i, x.id === 'webtech')).join('')}</div>`)
+          + exts.filter((x) => byExt(x.id).length).map((x) => section('Extensão', `<a href="colecao.html?ext=${x.id}" style="color:inherit;text-decoration:none">${esc(x.name)}</a>`, grid(byExt(x.id).sort((a, b) => (a.order ?? 99) - (b.order ?? 99))))).join('');
+      } else if (ui.tipo === 'livre') {
+        const themes = [...new Set(livres().map((t) => t.theme || 'Outros'))];
+        box.innerHTML = themes.map((th) => section('Tema livre', esc(th), grid(livres().filter((t) => (t.theme || 'Outros') === th)))).join('') || '<div class="empty">Nenhuma trilha de tema livre.</div>';
+      } else {
+        const nDisc = catalog.filter((t) => t.kind === 'disciplina').length, nExt = catalog.filter((t) => t.kind === 'extensao').length;
+        const shortcut = (k, ic, title, sub, i) => `<a class="coll is-mine" href="?tipo=${k}" data-tipo-link="${k}" style="--i:${i}"><span class="eyebrow">${icon(ic, 'icon-sm')} ${sub}</span><span class="coll-name">${title}</span><span class="coll-meta"><span>Ver tudo</span>${icon('arrowRight', 'icon-sm')}</span></a>`;
+        const recent = [...catalog].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 3);
+        box.innerHTML = `
+          <div class="coll-grid" style="margin-bottom:var(--ds-space-6)">
+            ${shortcut('disciplina', 'book', 'Disciplinas do campus', `${discs.length} disciplinas · ${nDisc} trilhas`, 0)}
+            ${shortcut('extensao', 'users', 'Extensão universitária', `${exts.length} projetos · ${nExt} trilhas`, 1)}
+            ${shortcut('livre', 'compass', 'Tema livre', `${livres().length} trilhas`, 2)}
+          </div>
+          ${section('Em destaque', 'Projeto de extensão', extCard(exts[0], 0, true))}
+          ${section('Destaques', 'Mais populares', grid([...catalog].sort((a, b) => b.popularity - a.popularity).slice(0, 3)), '<span class="tbd" title="Q-016 no Product Brief">Critério a definir · Q-016</span>')}
+          ${section('Novidades', 'Publicadas recentemente', grid(recent))}`;
+      }
+    }
+    function setTipo(k) { ui.tipo = k; $$('[data-tipo]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.tipo === k))); history.replaceState(null, '', k === 'todas' ? 'explorar.html' : `?tipo=${k}`); render(); }
+    render();
+    const qInput = $('#q');
+    qInput.addEventListener('input', (e) => { ui.q = e.target.value; render(); });
+    document.addEventListener('click', (e) => {
+      const p = e.target.closest('[data-tipo]'); if (p) setTipo(p.dataset.tipo);
+      const l = e.target.closest('[data-tipo-link]'); if (l) { e.preventDefault(); setTipo(l.dataset.tipoLink); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); qInput.focus(); } });
+  </script>
+</body>
+</html>

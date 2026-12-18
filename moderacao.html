@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moderação · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, save, icon, esc, toast } = V;
+    V.shell();
+    const DEC = { manter: ['badge--success', 'Mantida'], ocultar: ['badge--error', 'Oculta do catálogo'] };
+    function render() {
+      const open = state.reports.filter((r) => !r.decision), done = state.reports.filter((r) => r.decision);
+      const card = (r) => { const t = V.trailById(r.trailId); return `<article class="card card-pad stack" style="gap:10px">
+        <div class="row" style="justify-content:space-between"><span class="eyebrow">${esc(r.at)} · ${esc(r.by || 'Usuário')}</span>${r.decision ? `<span class="badge ${DEC[r.decision][0]}">${DEC[r.decision][1]}</span>` : '<span class="badge badge--warning">Aguardando análise</span>'}</div>
+        <h3><a href="trilha.html?id=${t.id}">${esc(t.title)}</a> <span class="soft" style="font-family:var(--ds-font-sans);font-size:13px">por ${esc(t.author.name)}</span></h3>
+        <p><b>${esc(r.reason || 'Denúncia')}</b>${r.details ? ` · ${esc(r.details)}` : ''}</p>
+        ${r.decision ? '' : `<div class="row" style="justify-content:flex-end"><button class="btn btn-ghost btn-sm" type="button" data-dec="manter" data-r="${r.id}">Manter trilha</button><button class="btn btn-danger btn-sm" type="button" data-dec="ocultar" data-r="${r.id}">${icon('ban', 'icon-sm')} Ocultar do catálogo</button></div>`}
+      </article>`; };
+      document.getElementById('main').innerHTML = `
+        ${V.hero({ eyebrow: 'Trilhas / Moderação', title: 'Denúncias de trilhas públicas', sub: 'Quem modera e o que pode acontecer com a trilha ainda estão em aberto no brief (Q-006). Esta tela é uma proposta.' })}
+        ${V.subnav('moderacao')}
+        <div class="alert alert--warning" style="margin-bottom:var(--ds-space-5)">${icon('alert')}<span><span class="tbd">Papel de moderador e ações · Q-006</span> Na demo, qualquer pessoa vê esta fila.</span></div>
+        <section class="section"><div class="section-head"><div><span class="eyebrow">${open.length} aberta${open.length === 1 ? '' : 's'}</span><h2>Para analisar</h2></div></div>
+          <div class="stack">${open.map(card).join('') || '<div class="empty">Nenhuma denúncia aberta.</div>'}</div></section>
+        ${done.length ? `<section class="section"><div class="section-head"><div><span class="eyebrow">Histórico</span><h2>Analisadas</h2></div></div><div class="stack">${done.map(card).join('')}</div></section>` : ''}`;
+    }
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-dec]'); if (!b) return;
+      const r = state.reports.find((x) => x.id === b.dataset.r); r.decision = b.dataset.dec; save(); render();
+      toast(r.decision === 'ocultar' ? 'Trilha oculta do catálogo.' : 'Denúncia arquivada; a trilha segue publicada.', r.decision === 'ocultar' ? 'ban' : 'check');
+    });
+    render();
+  </script>
+</body>
+</html>

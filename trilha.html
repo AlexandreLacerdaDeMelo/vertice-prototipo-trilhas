@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trilha · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+  <style>
+    .detail { display: grid; grid-template-columns: 1fr 340px; gap: var(--ds-space-5); align-items: start; }
+    @media (max-width: 980px) { .detail { grid-template-columns: 1fr; } }
+    .plan-step { display: grid; grid-template-columns: 36px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--ds-divider); }
+    .plan-step:last-child { border-bottom: 0; }
+    .plan-num { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--ds-control-border); font-family: var(--ds-font-mono); font-size: 12px; }
+    .plan-step.final .plan-num { background: var(--ds-action-bg); color: var(--ds-action-fg); border-color: var(--ds-text); }
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
+    .kv dt { color: var(--ds-text-soft); }
+    .kv dd { margin: 0; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const { state, save, trailById, course, hasAccess, badges, cover, bar, hero, shell, icon, esc, modal, toast, LABEL, progress, $ } = VTX;
+    shell();
+    const t = trailById(VTX.param('id'));
+    if (!t) { VTX.notFound(); throw new Error('trilha não encontrada'); }
+    // Convite: ?convite=<código>. Nas trilhas de terceiros (sem links na demo) qualquer código vale como convite.
+    const code = VTX.param('convite');
+    const link = code ? (state.links[t.id] || []).find((l) => l.code === code) : null;
+    const invite = !code ? null : t.owner ? (link || { type: 'convite', active: true }) : link || (state.links[t.id] ? null : { type: 'convite', active: true });
+    const viaLink = !!(invite && invite.active && invite.type === 'convite');
+    document.title = `${t.title} · Vértice (protótipo)`;
+    function guestJoin() {
+        const names = ['Rafaela Costa', 'Diego Martins', 'Yasmin Lopes', 'Otávio Reis', 'Clara Nogueira'];
+        const ps = (state.participants[t.id] = state.participants[t.id] || []);
+        const name = names.find((n) => !ps.some((p) => p.name === n)) || `Convidado ${ps.length + 1}`;
+        if (invite.type === 'pedido') { (state.requests[t.id] = state.requests[t.id] || []).push({ id: VTX.uid('r'), name, when: 'agora' }); save(); toast(`${esc(name)} pediu acesso. Aprove na Supervisão → Acesso.`, 'send'); return; }
+        ps.push({ id: VTX.uid('p'), name, current: t.steps[0] ? t.steps[0].id : '', progress: 0, deliveries: 0, attempts: 0, fails: 0, lastSeen: 'agora' });
+        if (link) link.joined.push(name);
+        save(); toast(`${esc(name)} entrou pelo link. Veja na Supervisão.`, 'users');
+      }
+    // Simulações (ficam no Painel da demo)
+    VTX.demoAction('Um convidado entra por este link', () => guestJoin(), () => !!(t.owner && code));
+    VTX.demoAction('Autor aprova o pedido de remix', () => {
+      const copy = VTX.clone(t);
+      Object.assign(copy, { id: 'remix-' + Date.now().toString(36), title: `${t.title} (remix)`, owner: true, status: 'rascunho', participants: 0, popularity: 0,
+        author: { name: VTX.DATA.me.name, initials: VTX.DATA.me.initials, teacherBadge: false }, coauthors: [], remixOf: { id: t.id, title: t.title, author: t.author.name } });
+      copy.steps.forEach((s) => { s.id = VTX.uid('s'); });
+      state.ownTrails.push(copy); state.participants[copy.id] = []; state.links[copy.id] = []; state.requests[copy.id] = [];
+      state.remixOut[t.id] = { status: 'aprovado', copyId: copy.id }; save(); render(); toast('O autor aprovou: sua cópia está em Criadas por mim.', 'remix');
+    }, () => (state.remixOut[t.id] || {}).status === 'pendente');
+    VTX.demoAction('Autor recusa o pedido de remix', () => { state.remixOut[t.id].status = 'recusado'; save(); render(); }, () => (state.remixOut[t.id] || {}).status === 'pendente');
+
+    // Pré-requisitos: trilhas que precisam estar concluídas antes
+    function prereqCard(missing) {
+      if (!(t.prereqs || []).length || t.owner) return '';
+      return `<section class="card card-pad stack" style="gap:8px" aria-label="Pré-requisitos"><span class="eyebrow">Pré-requisitos</span>
+        ${t.prereqs.map(trailById).filter(Boolean).map((p) => { const ok = !missing.includes(p); return `<div class="row" style="justify-content:space-between"><a href="trilha.html?id=${p.id}">${esc(p.title)}</a>${ok ? `<span class="badge badge--success">${icon('check')}Concluída</span>` : `<span class="badge badge--warning">${icon('lock')}Falta concluir</span>`}</div>`; }).join('')}
+        ${missing.length ? `<p class="soft" style="font-size:13px">O autor pede que você conclua ${missing.length > 1 ? 'estas trilhas' : 'esta trilha'} antes de começar.</p>` : ''}</section>`;
+    }
+    // Remix: sempre com permissão do autor
+    function remixBanner() {
+      const r = state.remixOut[t.id];
+      if (!r || t.owner) return '';
+      if (r.status === 'pendente') return `<div class="alert alert--info">${icon('remix')}<span>Pedido de remix enviado a <b>${esc(t.author.name)}</b>. Você recebe um aviso quando o autor responder.</span></div>`;
+      if (r.status === 'recusado') return `<div class="alert alert--error">${icon('x')}<span>${esc(t.author.name)} recusou o pedido de remix.</span></div>`;
+      return `<div class="alert alert--success">${icon('check')}<span>Remix autorizado por ${esc(t.author.name)}. <a href="editor.html?id=${r.copyId}">Abrir sua cópia no editor</a></span></div>`;
+    }
+    function inviteBanner() {
+      if (!code) return '';
+      if (t.owner) return `<div class="alert alert--info">${icon('link')}<span>Este é o link ${invite.type === 'pedido' ? 'com pedido de acesso' : 'de convite'} da sua trilha${invite.active ? '' : ' (<b>cancelado</b>)'}. É isto que a pessoa convidada vê. Para simular a entrada de alguém, use o Painel da demo.</span></div>`;
+      if (!invite || !invite.active) return `<div class="alert alert--error">${icon('x')}<span>Este link foi <b>cancelado ou expirou</b>. Peça um novo ao dono da trilha.</span></div>`;
+      if (invite.type === 'pedido') {
+        const asked = (state.requests[t.id] || []).some((r) => r.name === VTX.DATA.me.name);
+        return `<div class="alert alert--info">${icon('link')}<span>Este link pede <b>aprovação do dono</b>. ${asked ? 'Pedido enviado: você recebe um aviso quando o dono aprovar.' : `<button class="link-btn" type="button" data-ask>Pedir acesso</button>`}</span></div>`;
+      }
+      return `<div class="alert alert--info">${icon('link')}<span>Você abriu esta trilha por um <b>link de convite</b> válido.</span></div>`;
+    }
+
+    function render() {
+      const en = VTX.realEnrollment(t);
+      const banned = VTX.isBanned(t);
+      const missing = VTX.missingPrereqs(t);
+      const blocked = banned || (!hasAccess(t) && !viaLink) || (!t.owner && t.status === 'rascunho');
+      const c = course(t.courseId);
+      const counts = t.steps.reduce((a, s) => { a[s.grading] = (a[s.grading] || 0) + 1; return a; }, {});
+      let primary;
+      if (t.owner) primary = `<a class="btn btn-ghost" href="cursar.html?id=${t.id}">${icon('eye')}Pré-visualizar</a><a class="btn btn-ghost" href="supervisao.html?id=${t.id}">${icon('users')}Supervisão</a><a class="btn btn-primary" href="editor.html?id=${t.id}">${icon('edit')}Editar trilha</a>`;
+      else if (banned) primary = `<span class="btn is-disabled">${icon('ban')}Acesso bloqueado</span>`;
+      else if (VTX.isTeacherOf(t)) primary = `<a class="btn btn-ghost" href="cursar.html?id=${t.id}">${icon('eye')}Pré-visualizar como professor</a><button class="btn btn-primary" type="button" data-recommend>${icon('send')}Recomendar à turma</button>`;
+      else if (en) primary = `<a class="btn btn-primary" href="cursar.html?id=${t.id}">${icon('play')}${VTX.isDone(t) ? 'Rever trilha' : `Continuar · ${progress(t)}%`}</a>`;
+      else if (blocked) primary = `<span class="btn is-disabled">${icon('lock')}Precisa de convite</span>`;
+      else if (missing.length) primary = `<span class="btn is-disabled">${icon('lock')}Conclua os pré-requisitos</span>`;
+      else primary = `<button class="btn btn-primary" type="button" data-start>${icon('play')}Iniciar trilha</button>`;
+
+      document.getElementById('main').innerHTML = `
+        <p style="margin-bottom:var(--ds-space-4)"><a href="${VTX.contextOf(t).href}">${icon('arrowLeft', 'icon-sm')} ${esc(VTX.contextOf(t).label)}</a></p>
+        <div class="detail">
+          <div class="stack" style="gap:var(--ds-space-5)">
+            <header class="hero" style="margin:0">
+              <span class="hero-decor" aria-hidden="true"></span>
+              <div class="hero-text">
+                <span class="eyebrow">Trilhas / ${esc(VTX.contextOf(t).label)}</span>
+                <h1>${esc(t.title)}</h1>
+                <p class="hero-sub">${esc(t.objective)}</p>
+              </div>
+              <div class="hero-actions">${primary}</div>
+            </header>
+            ${blocked && !code && !VTX.isBanned(t) ? `<div class="alert alert--warning">${icon('lock')}<span>Esta trilha é <b>${LABEL.visibility[t.visibility].toLowerCase()}</b>. Peça um link de convite ao dono. <a href="trilha.html?id=${t.id}&convite=demo">Simular abrir pelo link</a></span></div>` : ''}
+            ${VTX.isBanned(t) ? `<div class="alert alert--error">${icon('ban')}<span>Você foi removido desta trilha pelo dono e não pode voltar enquanto estiver banido.</span></div>` : ''}
+            ${VTX.isTeacherOf(t) ? `<div class="alert alert--info">${icon('grad')}<span><b>Você leciona esta disciplina.</b> Pode pré-visualizar e testar a trilha, mas ela não entra em Cursando nem no seu progresso.</span></div>` : ''}
+            ${inviteBanner()}
+            ${prereqCard(missing)}
+            ${remixBanner()}
+            <section class="card card-pad" aria-labelledby="h-final">
+              <span class="eyebrow">O que você vai construir</span>
+              <h2 id="h-final" style="margin:4px 0 8px">Projeto Final</h2>
+              <p style="font-size:16px">${esc(t.finalProject)}</p>
+            </section>
+            <section class="card card-pad" aria-labelledby="h-plan">
+              <div class="section-head" style="margin-bottom:4px"><div><span class="eyebrow">${t.steps.length} steps · ${esc(t.duration)}</span><h2 id="h-plan">Plano da trilha</h2></div></div>
+              ${t.steps.map((s, i) => `
+                <div class="plan-step ${s.final ? 'final' : ''}">
+                  <span class="plan-num">${s.final ? '◆' : i + 1}</span>
+                  <div class="stack" style="gap:6px">
+                    <h3>${esc(s.title)}</h3>
+                    ${s.summary ? `<p class="soft">${esc(s.summary)}</p>` : ''}
+                    ${s.doc && s.doc.trim() ? `<details><summary class="soft" style="cursor:pointer;font-size:13px">Ver documentação do step</summary><div class="doc-box" style="margin-top:8px">${VTX.md(s.doc)}</div></details>` : ''}
+                    <div class="badges">
+                      <span class="badge">${icon({ arquivo: 'file', link: 'link', texto: 'text', quiz: 'check' }[s.delivery])}Entrega: ${LABEL.delivery[s.delivery]}</span>
+                      <span class="badge ${s.grading === 'ia' ? 'badge--info' : ''}">${icon(s.grading === 'ia' ? 'sparkles' : s.grading === 'quiz' ? 'check' : 'eye')}${LABEL.grading[s.grading]}</span>
+                      ${s.materials.length ? `<span class="badge">${s.materials.length} materia${s.materials.length > 1 ? 'is' : 'l'}</span>` : ''}
+                    </div>
+                  </div>
+                </div>`).join('')}
+            </section>
+          </div>
+          <aside class="stack" style="gap:var(--ds-space-4)">
+            <div class="card">${cover(t, 'cover-lg')}<div class="card-pad stack">
+              ${badges(t)}
+              ${en ? `<div><span class="eyebrow">Seu progresso</span>${bar(progress(t))}</div>` : ''}
+              <dl class="kv">
+                <dt>Criada por</dt><dd>${esc(t.author.name)}${t.author.role ? `<br><span class="soft">${esc(t.author.role)}</span>` : ''}${t.author.teacherBadge ? '<br><span class="soft">Professor da disciplina</span>' : ''}</dd>
+                ${(t.coauthors || []).length ? `<dt>Coautoria</dt><dd>${t.coauthors.map((p) => `${esc(p.name)}${p.role ? ` <span class="soft">· ${esc(p.role)}</span>` : ''}`).join('<br>')}</dd>` : ''}
+                ${t.remixOf ? `<dt>Remix de</dt><dd><a href="trilha.html?id=${t.remixOf.id}">${esc(t.remixOf.title)}</a><br><span class="soft">com permissão de ${esc(t.remixOf.author)}</span></dd>` : ''}
+                ${t.hours ? `<dt>Horas</dt><dd>${t.hours} h de extensão</dd>` : ''}
+                ${c ? `<dt>Turma</dt><dd>${esc(c.name)} · ${esc(c.section)}</dd>` : ''}
+                <dt>Participantes</dt><dd>${t.participants}</dd>
+                <dt>Correção</dt><dd>${Object.entries(counts).map(([k, v]) => `${v}× ${LABEL.grading[k].toLowerCase()}`).join('<br>')}</dd>
+              </dl>
+            </div></div>
+            ${t.steps.some((s) => s.grading === 'ia' && s.iaPayer === 'participante') ? `<div class="alert alert--info">${icon('sparkles')}<span>Alguns steps são corrigidos por IA <b>com a sua chave</b> (cadastrada em /perfil). Sem chave, a correção aguarda e você segue em frente.</span></div>` : ''}
+            ${!t.owner ? `<button class="btn btn-ghost btn-sm" type="button" data-remix style="align-self:flex-start">${icon('remix', 'icon-sm')} Remixar esta trilha</button>` : ''}
+            ${t.visibility === 'publica' && !t.owner ? `<button class="link-btn" type="button" data-report style="align-self:flex-start">${icon('flag', 'icon-sm')} Denunciar esta trilha</button>` : ''}
+          </aside>
+        </div>`;
+    }
+    render();
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-ask]')) {
+        (state.requests[t.id] = state.requests[t.id] || []).push({ id: VTX.uid('r'), name: VTX.DATA.me.name, when: 'agora' });
+        save(); render(); toast('Pedido de acesso enviado ao dono da trilha.', 'send');
+      }
+      if (e.target.closest('[data-start]')) {
+        modal(`
+          <span class="eyebrow">Iniciar trilha</span>
+          <h2>${esc(t.title)}</h2>
+          <p class="soft">Você vai começar pelo step 1. O progresso conta quando cada step é aprovado.</p>
+          <hr class="divider">
+          <label class="choice" style="flex-direction:row;gap:12px;align-items:flex-start">
+            <input type="checkbox" id="mkproj" style="position:static;opacity:1;margin-top:3px;accent-color:var(--ds-secondary)">
+            <div><b>Criar projeto desta trilha</b><br><span>Um projeto em Tarefas e Projetos onde cada step vira uma meta e o progresso atualiza sozinho. Opcional.</span>
+            <br><span class="tbd" style="margin-top:6px">Prazo e edição das metas a definir · Q-012</span></div>
+          </label>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-primary" type="button" data-go>${icon('play')}Começar</button></div>`,
+          (m, close) => {
+            $('[data-go]', m).addEventListener('click', () => {
+              state.enrollments[t.id] = { status: {}, attempts: {}, project: $('#mkproj', m).checked };
+              save(); close();
+              location.href = `cursar.html?id=${t.id}&novo=1`;
+            });
+          });
+      }
+      if (e.target.closest('[data-remix]')) {
+        const r = state.remixOut[t.id];
+        if (r) return toast(r.status === 'aprovado' ? 'Você já tem uma cópia desta trilha.' : 'Seu pedido já foi enviado.', 'remix');
+        if (t.allowRemix === false) return modal(`<span class="eyebrow">Remix</span><h2>O autor não aceita remix</h2><p>${esc(t.author.name)} desativou pedidos de remix para esta trilha. Você ainda pode cursá-la normalmente.</p><div class="modal-actions"><button class="btn btn-primary" data-close type="button">Entendi</button></div>`);
+        modal(`<span class="eyebrow">${icon('remix', 'icon-sm')} Remixar trilha</span><h2>Pedir permissão a ${esc(t.author.name)}</h2>
+          <p>Um remix cria uma cópia editável dos steps, da documentação e dos materiais, com crédito ao autor. <b>Só acontece se o autor aprovar.</b></p>
+          <div class="field"><label for="why">Para que você quer remixar?</label><textarea id="why" class="textarea" placeholder="Ex.: adaptar para a minha turma de Lógica"></textarea><span class="hint">O autor lê isto antes de decidir.</span></div>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-primary" type="button" data-send>${icon('send')}Enviar pedido</button></div>`,
+          (m, close) => $('[data-send]', m).addEventListener('click', () => {
+            if ($('#why', m).value.trim().length < 5) return toast('Conte em uma frase para que é o remix.', 'alert');
+            state.remixOut[t.id] = { status: 'pendente', why: $('#why', m).value.trim() }; save(); close(); render(); VTX.refreshDemo();
+            toast('Pedido de remix enviado ao autor.', 'send');
+          }));
+        return;
+      }
+      if (e.target.closest('[data-recommend]')) {
+        const mine = VTX.DATA.courses.filter((c) => c.role === 'professor' && (c.disciplineId === t.disciplineId || c.id === t.courseId));
+        modal(`<span class="eyebrow">Recomendar trilha</span><h2>${esc(t.title)}</h2>
+          <div class="field"><label for="rc">Turma</label><select id="rc" class="select">${mine.map((c) => `<option value="${c.id}">${esc(c.name)} · ${esc(c.section)}</option>`).join('')}</select></div>
+          <div class="field"><label for="rn">Recado para a turma (opcional)</label><textarea id="rn" class="textarea" placeholder="Ex.: ótima revisão antes da prova"></textarea></div>
+          <p class="soft" style="font-size:12px">Os alunos veem a recomendação em Minhas Trilhas e recebem um aviso em Mensagens.</p>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-primary" type="button" data-send>${icon('send')}Recomendar</button></div>`,
+          (m, close) => $('[data-send]', m).addEventListener('click', () => {
+            state.recommendations.push({ trailId: t.id, by: VTX.DATA.me.name, courseId: $('#rc', m).value, note: $('#rn', m).value.trim(), when: 'agora', mine: true }); save(); close();
+            toast('Recomendação enviada à turma.', 'send');
+          }));
+        return;
+      }
+      if (e.target.closest('[data-report]')) {
+        modal(`
+          <span class="eyebrow">Denúncia</span>
+          <h2>Denunciar “${esc(t.title)}”</h2>
+          <fieldset class="stack" style="border:0;padding:0;margin:12px 0">
+            <legend class="soft" style="margin-bottom:8px">Qual é o problema?</legend>
+            ${['Conteúdo impróprio ou ofensivo', 'Plágio ou material sem permissão', 'Spam ou propaganda', 'Outro motivo'].map((r, i) => `<label class="choice"><input type="radio" name="why" value="${i}" ${i === 0 ? 'checked' : ''}><b>${r}</b></label>`).join('')}
+          </fieldset>
+          <div class="field"><label for="det">Detalhes (opcional)</label><textarea id="det" class="textarea"></textarea></div>
+          <p class="soft" style="font-size:12px;margin-top:10px">A denúncia fica registrada para análise. <span class="tbd">Quem modera · Q-006</span></p>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-danger" type="button" data-send>Registrar denúncia</button></div>`,
+          (m, close) => {
+            $('[data-send]', m).addEventListener('click', () => {
+              state.reports.push({ id: VTX.uid('d'), trailId: t.id, reason: m.querySelector('input[name=why]:checked').closest('label').innerText.trim(), details: $('#det', m).value.trim(), at: new Date().toLocaleDateString('pt-BR'), by: VTX.DATA.me.name }); save(); close();
+              toast('Denúncia registrada. Obrigado por avisar.', 'flag');
+            });
+          });
+      }
+    });
+  </script>
+</body>
+</html>

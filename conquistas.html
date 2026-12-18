@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conquistas · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    // Conquistas: certificados das trilhas concluídas, insígnias e horas de extensão.
+    // ?publico=1 mostra o portfólio como outra pessoa vê (sem dados privados nem ações).
+    const V = VTX;
+    const { state, save, icon, esc, modal, toast, DATA } = V;
+    V.shell();
+    const pub = V.param('publico') === '1';
+    const HSTATE = { undefined: ['', 'Não enviada'], 'em-validacao': ['badge--warning', 'Em validação'], validada: ['badge--success', 'Validada'] };
+
+    function certCard(c, i) {
+      const t = c.t, cx = V.contextOf(t);
+      return `<article class="cert" style="--i:${i}">
+        ${V.cover(t)}
+        <div class="cert-body">
+          <span class="eyebrow">Certificado · ${esc(c.date)}</span>
+          <h3 class="cert-title">${esc(t.title)}</h3>
+          <span class="soft" style="font-size:13px">${esc(cx.label)} · por ${esc(t.author.name)}</span>
+          <div class="cert-final"><span class="eyebrow">Projeto Final</span><b>${esc(t.finalProject)}</b>
+            ${c.final && V.isUrl(c.final) ? `<a href="${esc(c.final)}" target="_blank" rel="noopener">${icon('link', 'icon-sm')} Ver o projeto</a>` : '<span class="soft" style="font-size:12px">Entrega sem link público.</span>'}</div>
+          <div class="row" style="justify-content:space-between;margin-top:auto">
+            <span class="badges">${c.hours ? `<span class="badge badge--ext">${icon('clock')}${c.hours} h de extensão</span>` : ''}<span class="badge">${t.steps.length} steps</span></span>
+            <button class="btn btn-ghost btn-sm" type="button" data-cert="${t.id}">Ver certificado</button>
+          </div>
+        </div></article>`;
+    }
+
+    function render() {
+      const certs = V.certificates();
+      const ins = V.insignias();
+      const ext = certs.filter((c) => c.hours);
+      const totalH = ext.reduce((a, c) => a + c.hours, 0);
+      const valid = ext.filter((c) => state.hours[c.t.id] === 'validada').reduce((a, c) => a + c.hours, 0);
+      document.getElementById('main').innerHTML = `
+        ${V.hero({ eyebrow: pub ? 'Portfólio público' : 'Trilhas / Conquistas', title: pub ? `${esc(DATA.me.name)}` : 'Certificados e <em class="hl">insígnias</em>',
+          sub: pub ? 'Trilhas concluídas no Vértice, com o Projeto Final de cada uma.' : 'Cada trilha concluída gera um certificado com o link do seu Projeto Final. Compartilhe o seu portfólio com quem quiser.',
+          actions: `<div class="stats"><div class="stat"><span class="stat-label">Certificados</span><span class="stat-value">${certs.length}</span></div><span class="stat-div"></span><div class="stat"><span class="stat-label">Insígnias</span><span class="stat-value">${ins.filter((x) => x.got).length}/${ins.length}</span></div><span class="stat-div"></span><div class="stat"><span class="stat-label">Horas ext.</span><span class="stat-value is-accent">${totalH} h</span></div></div>
+            ${pub ? `<a class="btn btn-ghost" href="conquistas.html">${icon('arrowLeft')}Voltar</a>` : `<button class="btn btn-primary" type="button" data-share>${icon('link')}Compartilhar portfólio</button>`}` })}
+        ${pub ? '' : V.subnav('conquistas')}
+        ${pub ? `<div class="alert alert--info" style="margin-bottom:var(--ds-space-5)">${icon('eye')}<span>É assim que outras pessoas veem o seu portfólio: só trilhas concluídas, insígnias e Projetos Finais. Progresso em andamento e entregas privadas não aparecem.</span></div>` : ''}
+
+        <section class="section" aria-labelledby="h-cert"><div class="section-head"><div><span class="eyebrow">Trilhas concluídas</span><h2 id="h-cert">Certificados</h2></div></div>
+          ${certs.length ? `<div class="cert-grid">${certs.map(certCard).join('')}</div>` : `<div class="empty"><h3>Nenhum certificado ainda</h3><p>Conclua o Projeto Final de uma trilha para receber o primeiro.</p><a class="btn btn-secondary" href="index.html">Minhas Trilhas</a></div>`}
+        </section>
+
+        <section class="section" aria-labelledby="h-ins"><div class="section-head"><div><span class="eyebrow">${ins.filter((x) => x.got).length} de ${ins.length}</span><h2 id="h-ins">Insígnias</h2></div></div>
+          <div class="ins-grid">${ins.filter((x) => !pub || x.got).map((x, i) => `<div class="ins ${x.got ? 'got' : ''}" style="--i:${i}" title="${esc(x.desc)}">
+            <span class="ins-medal" aria-hidden="true">${esc(x.glyph)}</span><b>${esc(x.name)}</b><span class="soft" style="font-size:12px">${esc(x.desc)}</span>
+            ${x.got ? `<span class="badge badge--success">${icon('check')}Conquistada</span>` : `<span class="badge">${icon('lock')}${x.prog ? esc(x.prog) : 'Bloqueada'}</span>`}</div>`).join('')}</div>
+        </section>
+
+        ${pub || !ext.length ? '' : `<section class="section" aria-labelledby="h-hrs"><div class="section-head"><div><span class="eyebrow">${valid} de ${totalH} h validadas</span><h2 id="h-hrs">Horas de extensão</h2></div></div>
+          <div class="card"><table class="table"><thead><tr><th>Trilha</th><th>Projeto</th><th>Horas</th><th>Situação</th><th></th></tr></thead><tbody>
+          ${ext.map((c) => { const st = state.hours[c.t.id]; const [cls, lab] = HSTATE[st]; return `<tr><td data-label="Trilha">${esc(c.t.title)}</td><td data-label="Projeto">${esc(V.extension(c.t.extensionId).name)}</td><td data-label="Horas">${c.hours} h</td><td data-label="Situação"><span class="badge ${cls}">${lab}</span></td>
+            <td>${st ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-hours="${c.t.id}">Enviar para validação</button>`}</td></tr>`; }).join('')}
+          </tbody></table></div>
+          <p class="soft" style="font-size:12px;margin-top:8px">A coordenação do projeto de extensão valida as horas, que vão para o seu histórico de atividades complementares. <span class="tbd">Integração com a secretaria a definir</span></p></section>`}`;
+      V.refreshDemo();
+    }
+
+    function certModal(id) {
+      const c = V.certificates().find((x) => x.t.id === id); if (!c) return;
+      modal(`<div class="certificate" id="certificate">
+          <img class="logo-light" src="assets/logo-claro.png" alt="Vértice" style="height:26px"><img class="logo-dark" src="assets/logo-escuro.png" alt="Vértice" style="height:26px">
+          <span class="eyebrow" style="margin-top:18px">Certificado de conclusão</span>
+          <p class="soft">Certificamos que</p><h2 style="font-size:30px;line-height:38px">${esc(DATA.me.name)}</h2>
+          <p class="soft">concluiu a trilha</p><h3 style="font-size:22px">${esc(c.t.title)}</h3>
+          <p>entregando o Projeto Final <b>${esc(c.t.finalProject)}</b>${c.hours ? `, com carga de <b>${c.hours} horas</b> de extensão em ${esc(V.extension(c.t.extensionId).name)}` : ''}.</p>
+          <div class="cert-foot"><span>${esc(c.t.author.name)}<br><span class="soft">Autor da trilha</span></span><span>${esc(c.date)}<br><span class="soft">Código ${esc(c.code)}</span></span></div>
+        </div>
+        <div class="modal-actions no-print"><button class="btn btn-ghost" data-close type="button">Fechar</button><button class="btn btn-secondary" type="button" data-copy>${icon('copy')}Copiar link de verificação</button><button class="btn btn-primary" type="button" data-print>${icon('download')}Salvar PDF</button></div>`,
+        (m) => {
+          m.querySelector('[data-print]').addEventListener('click', () => window.print());
+          m.querySelector('[data-copy]').addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(`https://vertice.app/certificado/${c.code}`); toast('Link de verificação copiado.', 'copy'); });
+        }, { wide: true });
+    }
+
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cert]'); if (b) return certModal(b.dataset.cert);
+      const h = e.target.closest('[data-hours]');
+      if (h) { state.hours[h.dataset.hours] = 'em-validacao'; save(); render(); toast('Horas enviadas para a coordenação do projeto.', 'send'); }
+      if (e.target.closest('[data-share]')) {
+        const url = `https://vertice.app/u/alexandre-lacerda`;
+        modal(`<span class="eyebrow">Compartilhar</span><h2>Seu portfólio</h2><p>Mostra só as trilhas concluídas, as insígnias e o link de cada Projeto Final.</p>
+          <div class="field"><label for="purl">Link público</label><input id="purl" class="input" readonly value="${url}"></div>
+          <div class="modal-actions"><a class="btn btn-ghost" href="conquistas.html?publico=1">${icon('eye')}Ver como os outros veem</a><button class="btn btn-primary" type="button" data-cp>${icon('copy')}Copiar link</button></div>`,
+          (m, close) => m.querySelector('[data-cp]').addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(url); close(); toast('Link do portfólio copiado.', 'copy'); }));
+      }
+    });
+    V.demoAction('Coordenação valida as horas enviadas', () => { Object.keys(state.hours).forEach((k) => { if (state.hours[k] === 'em-validacao') state.hours[k] = 'validada'; }); save(); render(); toast('Horas validadas.', 'check'); },
+      () => Object.values(state.hours).includes('em-validacao'));
+    render();
+  </script>
+</body>
+</html>

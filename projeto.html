@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projeto da trilha · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, icon, esc, LABEL } = V;
+    V.shell('tarefas');
+    const t = V.trailById(V.param('id'));
+    if (!t) { V.notFound(); throw new Error('trilha não encontrada'); }
+    const en = state.enrollments[t.id];
+    const states = V.stepStates(t);
+    const name = t.finalProject.split(',')[0];
+    const label = { aprovado: 'Concluída', atual: 'Em andamento', aguardando: 'Aguardando correção', 'ia-pendente': 'Aguardando correção por IA', reprovado: 'Refazer', bloqueado: 'A fazer' };
+    document.getElementById('main').innerHTML = `
+      ${V.hero({ eyebrow: 'Tarefas e Projetos / Projeto', title: esc(name), sub: `Criado a partir da trilha “${esc(t.title)}”`, actions: `<a class="btn btn-primary" href="cursar.html?id=${t.id}">${icon('play')}Continuar a trilha</a>` })}
+      ${!en || !en.project ? `<div class="alert alert--info" style="margin-bottom:var(--ds-space-4)">${icon('info')}<span>Você não criou projeto desta trilha. Esta é uma prévia de como ele ficaria.</span></div>` : ''}
+      <div class="detail">
+        <section class="card" aria-labelledby="h-goals">
+          <div class="card-pad" style="padding-bottom:8px"><span class="eyebrow">Metas · vêm dos steps</span><h2 id="h-goals">Metas do projeto</h2></div>
+          ${t.steps.map((s, i) => `<div class="goal ${states[i] === 'aprovado' ? 'done' : ''}"><span class="goal-box">${states[i] === 'aprovado' ? icon('check', 'icon-sm') : ''}</span>
+            <span><span class="goal-title" style="font-weight:600">${s.final ? '◆ ' : ''}${esc(s.title)}</span><br><span class="soft" style="font-size:12px">${esc(s.summary || '')}</span></span>
+            <span class="badge ${states[i] === 'aprovado' ? 'badge--success' : states[i] === 'reprovado' ? 'badge--error' : states[i] === 'bloqueado' ? '' : 'badge--warning'}">${label[states[i]]}</span></div>`).join('')}
+        </section>
+        <aside class="stack">
+          <div class="card card-pad stack"><span class="eyebrow">Progresso</span>${V.bar(V.progress(t), true)}<p class="soft" style="font-size:13px">Atualiza sozinho quando um step da trilha é aprovado.</p></div>
+          <div class="card card-pad stack"><span class="eyebrow">Regras das metas</span><p style="font-size:13px">As metas vindas da trilha não são marcadas à mão: seguem a aprovação dos steps.</p><span class="tbd">Edição e prazo das metas · Q-012</span></div>
+        </aside>
+      </div>`;
+  </script>
+</body>
+</html>

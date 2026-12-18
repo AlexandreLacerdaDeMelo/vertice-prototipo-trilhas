@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Criar trilha · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, save, icon, esc, toast, $, $$, DATA } = V;
+    V.shell();
+    const COVERS = ['petroleo', 'lima', 'musgo', 'areia', 'ameixa', 'argila'];
+    const pre = V.param('disc') ? 'disciplina' : V.param('ext') ? 'extensao' : 'livre';
+    const THEMES = [...new Set(V.allTrails().filter((t) => t.kind === 'livre' && t.theme).map((t) => t.theme))];
+    const d = { context: pre, disciplineId: V.param('disc') || DATA.disciplines[0].id, courseId: '', extensionId: V.param('ext') || DATA.extensions[0].id, theme: '', title: '', cover: 'petroleo', coverImg: '', objective: '', finalProject: '', tech: '', level: 'iniciante', format: '', duration: '', visibility: 'publica', copilot: 'cria' };
+
+    document.getElementById('main').innerHTML = `
+      ${V.hero({ eyebrow: 'Trilhas / Criar trilha', title: 'Comece pelo <em class="hl">Projeto Final</em>', sub: 'Qualquer pessoa cria trilhas, para estudar sozinha ou para ensinar. Depois do briefing você monta os steps no editor.' })}
+      <ol class="wizard-steps"><li class="current" aria-current="step"><span>Briefing</span></li><li><span>Steps, documentação e materiais</span></li><li><span>Correção e publicação</span></li></ol>
+      <form class="card card-pad stack" style="gap:var(--ds-space-5)" novalidate>
+        <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Onde esta trilha vai morar?</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="context" value="disciplina" ${pre === 'disciplina' ? 'checked' : ''}><b>${icon('book', 'icon-sm')} Disciplina do campus</b><span>Aparece na coleção da disciplina no catálogo.</span></label>
+            <label class="choice"><input type="radio" name="context" value="extensao" ${pre === 'extensao' ? 'checked' : ''}><b>${icon('users', 'icon-sm')} Projeto de extensão</b><span>Ex.: WebTech, Robótica nas Escolas.</span></label>
+            <label class="choice"><input type="radio" name="context" value="livre" ${pre === 'livre' ? 'checked' : ''}><b>${icon('compass', 'icon-sm')} Tema livre</b><span>Um tema novo ou existente, sem vínculo.</span></label>
+          </div></fieldset>
+        <div class="form-grid" data-ctx="disciplina" hidden>
+          <div class="field"><label for="disciplineId">Disciplina</label>
+            <select id="disciplineId" name="disciplineId" class="select">${DATA.disciplines.map((x) => `<option value="${x.id}" ${d.disciplineId === x.id ? 'selected' : ''}>${esc(x.code)} · ${esc(x.name)}</option>`).join('')}</select></div>
+          <div class="field"><label for="courseId">Vincular a uma turma sua no Canvas <span class="soft" style="font-weight:400">(opcional)</span></label>
+            <select id="courseId" name="courseId" class="select" data-courses></select></div>
+          <span class="hint full" data-badgehint></span></div>
+        <div class="field" data-ctx="extensao" hidden><label for="extensionId">Projeto de extensão</label>
+          <select id="extensionId" name="extensionId" class="select">${DATA.extensions.map((x) => `<option value="${x.id}" ${d.extensionId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+          <span class="hint" data-exthint></span></div>
+        <div class="field" data-ctx="livre" hidden><label for="theme">Tema</label>
+          <input id="theme" name="theme" class="input" list="themes" placeholder="Escolha um tema existente ou escreva um novo (ex.: Fotografia, Idiomas)">
+          <datalist id="themes">${THEMES.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+          <span class="hint" data-themehint>Se o tema ainda não existir, ele é criado com a trilha.</span></div>
+        <div class="form-grid">
+          <div class="field full"><label for="title">Nome da trilha</label><input id="title" name="title" class="input" required placeholder="Ex.: Backend + Banco de Dados"></div>
+          <div class="field full"><span style="font-weight:600;font-size:13px">Capa</span>
+            <div class="cover-pick" data-covers>${COVERS.map((k, i) => `<label><input type="radio" name="cover" value="${k}" ${i === 0 ? 'checked' : ''} aria-label="Capa ${k}"><span class="cover cover--${k}"><span class="cover-glyph" data-glyph>Aa</span></span></label>`).join('')}
+              <label class="dropzone" style="width:96px;aspect-ratio:16/10;padding:6px;font-size:11px">${icon('image')}Enviar imagem<input type="file" accept="image/*" hidden data-coverfile></label></div></div>
+          <div class="field full"><label for="objective">Objetivo geral</label><textarea id="objective" name="objective" class="textarea" style="min-height:72px" placeholder="O que a pessoa sabe fazer ao terminar?"></textarea></div>
+          <div class="field full"><label for="finalProject">Projeto Final</label><textarea id="finalProject" name="finalProject" class="textarea" style="min-height:72px" required placeholder="O produto concreto que a pessoa entrega no último step"></textarea><span class="hint">Cada step será uma entrega que leva até ele.</span></div>
+        </div>
+        <details class="card" open><summary style="padding:14px;cursor:pointer;font-weight:600">${icon('sparkles', 'icon-sm')} Perguntas de enriquecimento <span class="soft" style="font-weight:400">· dão contexto ao copiloto de IA</span></summary>
+          <div class="form-grid" style="padding:0 14px 14px">
+            <div class="field"><label for="tech">Tecnologias e ferramentas</label><input id="tech" name="tech" class="input" placeholder="Ex.: Node.js, PostgreSQL"></div>
+            <div class="field"><label for="level">Nível prévio</label><select id="level" name="level" class="select"><option>iniciante</option><option>intermediário</option><option>avançado</option></select></div>
+            <div class="field"><label for="format">Formato de entrega</label><input id="format" name="format" class="input" placeholder="Ex.: repositório + link publicado"></div>
+            <div class="field"><label for="duration">Escopo e duração</label><input id="duration" name="duration" class="input" placeholder="Ex.: 6 semanas, 4 a 6 steps"></div>
+          </div></details>
+        <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Visibilidade</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="visibility" value="publica" checked><b>${icon('globe', 'icon-sm')} Pública</b><span>Aparece na busca do catálogo.</span></label>
+            <label class="choice"><input type="radio" name="visibility" value="privada"><b>${icon('lock', 'icon-sm')} Privada</b><span>Só entra quem tiver o link.</span></label>
+            <label class="choice" data-turma hidden><input type="radio" name="visibility" value="turma"><b>${icon('users', 'icon-sm')} Turma</b><span>Alunos da turma e quem tiver link com sua permissão.</span></label>
+          </div></fieldset>
+        <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Copiloto de IA</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="copilot" value="cria" checked><b>IA propõe</b><span>Sugere steps, textos, roteiros e quizzes logo de início.</span></label>
+            <label class="choice"><input type="radio" name="copilot" value="ajuda"><b>IA ajuda</b><span>Só quando eu pedir, step a step.</span></label>
+            <label class="choice"><input type="radio" name="copilot" value="nada"><b>Sem IA</b><span>Monto tudo à mão.</span></label>
+          </div>
+          <span class="hint">Usa a sua chave cadastrada em /perfil. Nada da IA entra na trilha sem você aceitar.</span></fieldset>
+        <div class="footer-bar"><a class="btn btn-ghost" href="index.html">Cancelar</a><button class="btn btn-primary" type="submit">Criar rascunho e montar steps ${icon('arrowRight')}</button></div>
+      </form>`;
+
+    const form = $('form');
+    const glyph = () => (d.title.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2) || 'Aa');
+    function sync() {
+      const fd = new FormData(form);
+      for (const [k, v] of fd.entries()) if (k !== 'cover' || v) d[k] = v;
+      $$('[data-ctx]').forEach((el) => { el.hidden = el.dataset.ctx !== d.context; });
+      // Turmas do Canvas desta disciplina (só as suas)
+      const mine = DATA.courses.filter((x) => x.disciplineId === d.disciplineId);
+      const sel = $('[data-courses]');
+      if (sel.dataset.for !== d.disciplineId) {
+        sel.innerHTML = `<option value="">Sem vínculo com turma</option>${mine.map((x) => `<option value="${x.id}">${esc(x.section)} · você é ${x.role}</option>`).join('')}`;
+        sel.dataset.for = d.disciplineId;
+        if (mine.length && mine[0].role === 'professor') sel.value = mine[0].id;
+      }
+      d.courseId = sel.value; sel.disabled = !mine.length;
+      const c = V.course(d.courseId);
+      const linked = d.context === 'disciplina' && !!c;
+      $('[data-turma]').hidden = !linked;
+      if (!linked && d.visibility === 'turma') { $('input[name=visibility][value=publica]').checked = true; d.visibility = 'publica'; }
+      $$('[data-glyph]').forEach((g) => { g.textContent = glyph(); });
+      $('[data-badgehint]').innerHTML = !mine.length ? `${icon('book', 'icon-sm')} Você não está em nenhuma turma desta disciplina no Canvas: a trilha fica na coleção da disciplina, sem visibilidade de turma.`
+        : !c ? 'Sem turma vinculada: a trilha fica na coleção da disciplina, aberta a todos.'
+        : c.role === 'professor' ? `${icon('grad', 'icon-sm')} Você leciona esta turma: a trilha mostrará o selo de professor. <span class="tbd">Selo após o semestre · Q-007</span>` : 'Você é aluno desta turma: sem selo, mas a trilha funciona igual e pode ser só da turma.';
+      const ext = V.extension(d.extensionId);
+      $('[data-exthint]').textContent = ext ? `${ext.tagline} A trilha aparece na coleção do projeto.` : '';
+      const th = (d.theme || '').trim();
+      $('[data-themehint]').textContent = !th ? 'Se o tema ainda não existir, ele é criado com a trilha.' : THEMES.some((x) => x.toLowerCase() === th.toLowerCase()) ? `Tema existente: a trilha entra junto com as outras de "${th}".` : `Novo tema "${th}" será criado com esta trilha.`;
+    }
+    form.addEventListener('input', sync); form.addEventListener('change', sync); sync();
+    $('[data-coverfile]').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = await V.readFile(f, 900 * 1024);
+      if (!r.dataUrl) return toast('Imagem grande demais para a demo (máx. 900 KB).', 'alert');
+      d.coverImg = r.dataUrl;
+      $$('input[name=cover]').forEach((x) => { x.checked = false; });
+      const lab = e.target.closest('label'); lab.style.backgroundImage = `url('${r.dataUrl}')`; lab.style.backgroundSize = 'cover'; lab.style.color = 'transparent';
+      toast('Imagem de capa carregada.', 'image');
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault(); sync();
+      if (!d.title.trim()) { toast('Dê um nome à trilha.', 'alert'); return $('#title').focus(); }
+      if (!d.finalProject.trim()) { toast('Defina o Projeto Final.', 'alert'); return $('#finalProject').focus(); }
+      if (d.context === 'livre' && !d.theme.trim()) { toast('Escolha ou escreva um tema.', 'alert'); return $('#theme').focus(); }
+      const c = V.course(d.courseId);
+      const id = 'nova-' + Date.now().toString(36);
+      state.ownTrails.push({
+        id, title: d.title.trim(), glyph: glyph(), cover: d.cover, coverImg: d.coverImg || undefined, area: 'Geral', kind: d.context,
+        courseId: d.context === 'disciplina' && c ? c.id : undefined, disciplineId: d.context === 'disciplina' ? d.disciplineId : undefined,
+        extensionId: d.context === 'extensao' ? d.extensionId : undefined, theme: d.context === 'livre' ? d.theme.trim() : undefined,
+        visibility: d.visibility, status: 'rascunho', copilot: d.copilot,
+        author: { name: DATA.me.name, initials: DATA.me.initials, teacherBadge: d.context === 'disciplina' && !!c && c.role === 'professor' }, owner: true,
+        objective: d.objective.trim() || '—', finalProject: d.finalProject.trim(), tech: d.tech, level: d.level, format: d.format,
+        participants: 0, createdAt: new Date().toISOString().slice(0, 10), popularity: 0, duration: d.duration || 'livre', steps: [],
+      });
+      state.participants[id] = []; state.links[id] = []; state.requests[id] = [];
+      if (save()) location.href = `editor.html?id=${id}&nova=1${d.copilot === 'cria' ? '&propor=1' : ''}`;
+    });
+  </script>
+</body>
+</html>

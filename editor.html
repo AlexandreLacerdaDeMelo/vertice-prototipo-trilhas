@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editor de trilha · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, save, icon, esc, toast, modal, $, $$, LABEL, md, uid, DATA } = V;
+    V.shell();
+    const t = V.ownTrail(V.param('id'));
+    if (!t) location.replace('index.html');
+    t.steps.forEach(V.normalizeStep);
+    let tab = V.param('tab') === 'config' ? 'config' : 'steps';
+    let sel = Math.min(Number(V.param('step') || 0), Math.max(0, t.steps.length - 1));
+    let docMode = 'edit';
+    let saveTimer;
+    const COVERS = ['petroleo', 'lima', 'musgo', 'areia', 'ameixa', 'argila'];
+    const ai = () => t.copilot !== 'nada';
+
+    // ---------- Salvamento automático ----------
+    const syncFinal = () => t.steps.forEach((s, i) => { s.final = i === t.steps.length - 1; });
+    function touch() {
+      syncFinal();
+      const el = $('#save-state'); if (el) el.innerHTML = '<span class="spinner" style="width:12px;height:12px"></span> Salvando';
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => { if (save()) { const e2 = $('#save-state'); if (e2) e2.innerHTML = `${icon('check')} Salvo neste navegador`; } }, 350);
+    }
+
+    // ---------- Validação ----------
+    function issues(s) {
+      const out = [];
+      if (!s.title.trim()) out.push('Step sem título');
+      if (s.delivery === 'quiz') {
+        if (!s.quiz.length) out.push('Quiz sem questões');
+        s.quiz.forEach((q, i) => {
+          if (!q.q.trim()) out.push(`Questão ${i + 1} sem enunciado`);
+          if (q.options.filter((o) => o.trim()).length < 2) out.push(`Questão ${i + 1} precisa de 2 alternativas`);
+          if (q.answer == null || !String(q.options[q.answer] || '').trim()) out.push(`Questão ${i + 1} sem alternativa correta`);
+        });
+      }
+      return out;
+    }
+    function warnings(s) {
+      const out = [];
+      if (!s.doc.trim() && !s.materials.length) out.push('Sem documentação nem materiais');
+      if (s.grading === 'ia' && !s.criteria.trim()) out.push('Correção por IA sem critérios');
+      return out;
+    }
+
+    // ---------- Copiloto (simulado) ----------
+    function withAI(fn) {
+      if (state.aiKey) return fn();
+      modal(`<span class="eyebrow">${icon('sparkles', 'icon-sm')} Copiloto de IA</span><h2>Você ainda não tem chave de IA</h2>
+        <p>O copiloto usa <b>a sua chave</b>, cadastrada em /perfil. Sem chave, não há recursos de IA: você pode montar tudo à mão.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Agora não</button><button class="btn btn-primary" type="button" data-k>${icon('flask')}Demo: cadastrar chave</button></div>`,
+        (m, close) => $('[data-k]', m).addEventListener('click', () => { state.aiKey = true; save(); const b = $('[data-ai]'); if (b) b.checked = true; close(); fn(); }));
+    }
+    function aiPropose(title, bodyHtml, onAccept, acceptLabel = 'Aceitar') {
+      const closeLoading = modal(`<div class="row" style="gap:12px"><span class="spinner"></span><span>O copiloto está escrevendo…</span></div>`);
+      setTimeout(() => {
+        closeLoading();
+        modal(`<span class="eyebrow ai-tag">${icon('sparkles', 'icon-sm')} Sugestão do copiloto · revise antes de aceitar</span><h2>${title}</h2><div class="ai-proposal" style="max-height:52vh;overflow:auto">${bodyHtml}</div>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Descartar</button><button class="btn btn-primary" type="button" data-acc>${icon('check')}${acceptLabel}</button></div>`,
+          (m, close) => $('[data-acc]', m).addEventListener('click', () => { onAccept(m); close(); touch(); render(); }), { wide: true });
+      }, 1100);
+    }
+    const delivLine = (s) => ({ arquivo: 'Um arquivo com o seu trabalho', link: 'O link do que você publicou', texto: 'Uma resposta escrita', quiz: 'As respostas do quiz' }[s.delivery]);
+    const gen = {
+      doc: (s) => `## Objetivo\n${s.summary || `Avançar no Projeto Final: ${t.finalProject}.`}\n\n## O que você vai fazer\n1. Estudar os materiais deste step.\n2. Aplicar no seu projeto: ${(s.title || 'este step').toLowerCase()}.\n3. Registrar o que decidiu e por quê.\n\n## O que entregar\n- ${delivLine(s)}\n- Um parágrafo curto explicando suas decisões\n\n## Critérios de aprovação\n- A entrega atende ao objetivo acima\n- ${t.tech ? `Usa ${t.tech} de forma coerente` : 'Está organizada e fácil de entender'}\n\n> Dica: entregue pequeno e funcionando. É melhor do que grande e quebrado.`,
+      script: (s) => `**Roteiro de vídeo · ${s.title || 'step'}** (cerca de 8 min)\n\n1. **Abertura (0:00–0:40)** — mostre o resultado final deste step funcionando.\n2. **Contexto (0:40–2:00)** — por que isso importa para o Projeto Final: ${t.finalProject}.\n3. **Mão na massa (2:00–6:30)** — faça passo a passo, errando de propósito uma vez e corrigindo.\n4. **Checklist (6:30–7:30)** — repasse os critérios de aprovação.\n5. **Fechamento (7:30–8:00)** — diga o que vem no próximo step.\n\n> Grave e publique no YouTube; depois adicione o link aqui como material.`,
+      criteria: (s) => `- A entrega cumpre o que o step "${s.title}" pede\n- Funciona do começo ao fim, sem erros visíveis\n- As decisões estão explicadas em poucas linhas\n- ${t.tech ? `Usa ${t.tech} como pedido` : 'Está organizada e legível'}`,
+      quiz: (s) => {
+        const base = [
+          { q: `Em “${s.title}”, qual é o principal resultado esperado?`, options: ['Uma entrega que avança o Projeto Final', 'Decorar definições sem aplicar', 'Pular direto para o próximo step', 'Não entregar nada'] },
+          { q: 'Algo deu errado no meio do step. O que ajuda mais?', options: ['Reler a documentação e testar em partes pequenas', 'Apagar tudo e recomeçar sem entender', 'Ignorar o erro e entregar assim', 'Esperar alguém resolver'] },
+          { q: 'Como saber se a entrega está pronta?', options: ['Quando atende aos critérios de aprovação do step', 'Quando ficou bem longa', 'Quando ninguém reclamou', 'Quando acabou o tempo'] },
+        ];
+        return base.map((b, i) => { const opts = b.options.slice(i).concat(b.options.slice(0, i)); return { q: b.q, options: opts, answer: (opts.length - i) % opts.length }; });
+      },
+      steps: () => {
+        const fp = t.finalProject || 'o Projeto Final';
+        return [
+          { title: 'Fundamentos e ambiente', summary: 'Preparar o ambiente e entender o mínimo para começar.', delivery: 'quiz' },
+          { title: 'Primeira versão funcionando', summary: 'Uma versão pequena, de ponta a ponta, ainda sem acabamento.', delivery: 'link' },
+          { title: 'Aprofundar o núcleo', summary: 'Implementar a parte mais difícil com apoio de exercícios.', delivery: 'arquivo' },
+          { title: 'Refinar e documentar', summary: 'Acabamento, testes e um README que qualquer pessoa entenda.', delivery: 'texto' },
+          { title: 'Projeto Final', summary: `Entregar ${fp}.`, delivery: 'link' },
+        ];
+      },
+    };
+    const aiBtn = (kind, label) => (ai() ? `<button class="btn btn-secondary btn-sm" type="button" data-aigen="${kind}">${icon('sparkles', 'icon-sm')} IA: ${label}</button>` : '');
+
+    // ---------- Partes da tela ----------
+    function stepList() {
+      return `<aside class="card ed-steps" aria-label="Steps">
+        <div class="row" style="justify-content:space-between;padding:4px 6px 10px"><span class="eyebrow">Steps · ${t.steps.length}</span></div>
+        <div class="stack" style="gap:2px">${t.steps.map((s, i) => {
+          const bad = issues(s).length, warn = warnings(s).length;
+          return `<button class="ed-step ${i === sel ? 'active' : ''} ${s.final ? 'is-final' : ''}" type="button" data-sel="${i}" ${i === sel ? 'aria-current="true"' : ''}>
+            <span class="ed-num">${s.final ? '◆' : i + 1}</span>
+            <span style="min-width:0"><span class="ed-step-title" data-list-title="${i}">${esc(s.title || 'Sem título')}</span><span class="ed-step-meta">${LABEL.delivery[s.delivery]} · ${LABEL.grading[s.grading]}</span></span>
+            <span class="ed-dot ${bad ? '' : warn ? 'warn' : ''}" style="${bad ? 'background:var(--ds-error)' : ''}" title="${bad ? 'Pendente para publicar' : warn ? 'Atenção' : 'Completo'}"></span></button>`;
+        }).join('')}</div>
+        <hr class="divider" style="margin:10px 0">
+        <div class="stack" style="gap:6px">
+          <button class="btn btn-ghost btn-sm" type="button" data-add-step>${icon('plus', 'icon-sm')} Adicionar step</button>
+          ${ai() ? `<button class="btn btn-ghost btn-sm" type="button" data-aigen="steps">${icon('sparkles', 'icon-sm')} IA: propor steps</button>` : ''}
+        </div>
+        <p class="soft" style="font-size:11px;margin:10px 6px 0">O último step é sempre o Projeto Final (◆).</p>
+      </aside>`;
+    }
+
+    function materialRow(m, i, n) {
+      const ic = { texto: 'text', video: 'video', link: 'link', arquivo: (m.mime || '').startsWith('image/') ? 'image' : 'file' }[m.type];
+      const meta = m.type === 'arquivo' ? `${m.fileName || 'arquivo'}${m.size ? ' · ' + V.fmtSize(m.size) : ''}${m.size && !m.dataUrl ? ' · só o nome fica salvo na demo' : ''}` : m.type === 'texto' ? `${(m.body || '').split(/\s+/).filter(Boolean).length} palavras` : (m.url || 'sem link');
+      return `<div class="mat-row"><span class="material-ico">${icon(ic)}</span>
+        <span style="min-width:0"><span class="material-title">${esc(m.title)}</span><br><span class="material-meta" style="word-break:break-all">${LABEL.material[m.type]} · ${esc(meta)}</span></span>
+        <span class="actions"><button class="icon-btn" type="button" data-medit="${i}" aria-label="Editar material">${icon('edit')}</button><button class="icon-btn" type="button" data-mmove="${i}:-1" aria-label="Subir material" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="icon-btn" type="button" data-mmove="${i}:1" aria-label="Descer material" ${i === n - 1 ? 'disabled' : ''}>${icon('down')}</button><button class="icon-btn" type="button" data-mdel="${i}" aria-label="Remover material">${icon('trash')}</button></span></div>`;
+    }
+
+    function quizEditor(s) {
+      return `<div class="stack">${s.quiz.map((q, qi) => `<div class="q-edit">
+          <div class="q-head"><span class="eyebrow">Questão ${qi + 1}</span><button class="icon-btn" type="button" data-qdel="${qi}" aria-label="Remover questão ${qi + 1}">${icon('trash')}</button></div>
+          <label class="sr-only" for="q-${qi}">Enunciado da questão ${qi + 1}</label><textarea id="q-${qi}" class="textarea" style="min-height:56px" data-q="${qi}" placeholder="Enunciado">${esc(q.q)}</textarea>
+          ${q.options.map((o, oi) => `<div class="opt-row ${q.answer === oi ? 'correct' : ''}"><input type="radio" name="ans-${qi}" data-ans="${qi}:${oi}" ${q.answer === oi ? 'checked' : ''} aria-label="Alternativa ${oi + 1} é a correta"><input class="input" data-opt="${qi}:${oi}" value="${esc(o)}" placeholder="Alternativa ${oi + 1}" aria-label="Alternativa ${oi + 1}"><button class="icon-btn" type="button" data-odel="${qi}:${oi}" aria-label="Remover alternativa" ${q.options.length <= 2 ? 'disabled' : ''}>${icon('x')}</button></div>`).join('')}
+          <div><button class="link-btn" type="button" data-oadd="${qi}">+ Alternativa</button></div>
+        </div>`).join('') || '<div class="empty">Nenhuma questão ainda.</div>'}</div>
+        <div class="add-row"><button class="btn btn-ghost btn-sm" type="button" data-qadd>${icon('plus', 'icon-sm')} Questão</button>${aiBtn('quiz', 'gerar questões')}</div>
+        <p class="soft" style="font-size:12px;margin-top:8px">Marque o círculo da alternativa correta. O quiz corrige sozinho pelo gabarito, sem IA.</p>`;
+    }
+
+    function stepPanel() {
+      if (!t.steps.length) {
+        return `<div class="card card-pad"><div class="empty"><h3>Sua trilha ainda não tem steps</h3><p>Cada step é uma entrega que leva ao Projeto Final: <b>${esc(t.finalProject)}</b>.</p>
+          <div class="row" style="justify-content:center;margin-top:14px"><button class="btn btn-primary" type="button" data-add-step>${icon('plus')}Adicionar o primeiro step</button>${ai() ? `<button class="btn btn-secondary" type="button" data-aigen="steps">${icon('sparkles')}IA: propor steps</button>` : ''}</div></div></div>`;
+      }
+      const s = t.steps[sel], n = t.steps.length;
+      const bad = issues(s), warn = warnings(s);
+      return `<div class="ed-panel">
+        ${bad.length || warn.length ? `<div class="alert ${bad.length ? 'alert--error' : 'alert--warning'}">${icon('alert')}<span>${bad.concat(warn).map(esc).join(' · ')}</span></div>` : ''}
+        <section class="card ed-section" aria-label="Identificação do step">
+          <div class="ed-section-head"><span class="eyebrow">${s.final ? '◆ Projeto Final · ' : ''}Step ${sel + 1} de ${n}</span>
+            <div class="row" style="gap:2px"><button class="icon-btn" type="button" data-smove="-1" aria-label="Mover step para cima" ${sel === 0 ? 'disabled' : ''}>${icon('up')}</button><button class="icon-btn" type="button" data-smove="1" aria-label="Mover step para baixo" ${sel === n - 1 ? 'disabled' : ''}>${icon('down')}</button><button class="icon-btn" type="button" data-sdel aria-label="Excluir step">${icon('trash')}</button></div></div>
+          <div class="stack">
+            <div class="field"><label for="s-title">Título do step</label><input id="s-title" class="input" data-f="title" value="${esc(s.title)}" placeholder="Ex.: Primeira API com rotas REST" style="font-family:var(--ds-font-serif);font-size:18px"></div>
+            <div class="field"><label for="s-sum">Resumo</label><input id="s-sum" class="input" data-f="summary" value="${esc(s.summary)}" placeholder="Uma frase sobre o que se entrega neste step"></div>
+          </div>
+        </section>
+
+        <section class="card ed-section" aria-labelledby="h-doc">
+          <div class="ed-section-head"><div><span class="eyebrow">Documentação</span><h2 id="h-doc">Conteúdo do step</h2></div>${aiBtn('doc', 'redigir documentação')}</div>
+          <div class="md-toolbar" role="toolbar" aria-label="Formatação">
+            ${[['heading', 'Título', 'h'], ['bold', 'Negrito', 'b'], ['italic', 'Itálico', 'i'], 0, ['list', 'Lista', 'ul'], ['listOl', 'Lista numerada', 'ol'], ['quote', 'Destaque', 'q'], ['code', 'Código', 'c'], ['link', 'Link', 'a']].map((x) => x ? `<button class="icon-btn" type="button" data-fmt="${x[2]}" aria-label="${x[1]}" title="${x[1]}" ${docMode === 'preview' ? 'disabled' : ''}>${icon(x[0])}</button>` : '<span class="sep"></span>').join('')}
+            <div class="seg"><button type="button" data-docmode="edit" aria-pressed="${docMode === 'edit'}">Escrever</button><button type="button" data-docmode="preview" aria-pressed="${docMode === 'preview'}">Visualizar</button></div>
+          </div>
+          ${docMode === 'edit' ? `<label class="sr-only" for="doc">Documentação do step</label><textarea id="doc" class="textarea md-editor" data-f="doc" placeholder="Explique o step: objetivo, o que fazer, o que entregar e como será corrigido.">${esc(s.doc)}</textarea>` : `<div class="md-preview">${s.doc.trim() ? md(s.doc) : '<p class="soft">Nada escrito ainda.</p>'}</div>`}
+          <p class="md-help">## título · **negrito** · *itálico* · - lista · 1. lista · &gt; destaque · \`código\` · [texto](https://…)</p>
+        </section>
+
+        <section class="card ed-section" aria-labelledby="h-mat">
+          <div class="ed-section-head"><div><span class="eyebrow">Materiais · ${s.materials.length}</span><h2 id="h-mat">Recursos do step</h2></div>${aiBtn('script', 'roteiro de vídeo')}</div>
+          <div class="stack" style="gap:8px">${s.materials.map((m, i) => materialRow(m, i, s.materials.length)).join('') || '<p class="soft">Nenhum material. Adicione textos, vídeos por link, links e arquivos, quantos quiser.</p>'}</div>
+          <div class="add-row">
+            <button class="btn btn-ghost btn-sm" type="button" data-madd="texto">${icon('text', 'icon-sm')} Texto</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-madd="video">${icon('video', 'icon-sm')} Vídeo por link</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-madd="link">${icon('link', 'icon-sm')} Link</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-madd="arquivo">${icon('upload', 'icon-sm')} Arquivo</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-library>${icon('book', 'icon-sm')} Da sua biblioteca</button>
+          </div>
+          <label class="dropzone" style="margin-top:10px" data-drop>${icon('upload')}<span><b>Arraste documentos e imagens aqui</b> ou clique para enviar</span><span style="font-size:12px">PDF, slides, planilhas, código, imagens · vídeo entra só por link</span><input type="file" multiple hidden data-files></label>
+        </section>
+
+        <section class="card ed-section" aria-labelledby="h-ent">
+          <div class="ed-section-head"><div><span class="eyebrow">Entrega</span><h2 id="h-ent">O que o participante envia</h2></div></div>
+          <div class="choices" role="radiogroup" aria-label="Tipo de entrega">
+            ${[['arquivo', 'file', 'Arquivo', 'Documento, imagem, código'], ['link', 'link', 'Link', 'Repositório, site, vídeo no YouTube'], ['texto', 'text', 'Texto', 'Resposta escrita'], ['quiz', 'check', 'Quiz', 'Múltipla escolha com gabarito']].map(([k, ic, l, d]) => `<label class="choice"><input type="radio" name="delivery" value="${k}" ${s.delivery === k ? 'checked' : ''}><b>${icon(ic, 'icon-sm')} ${l}</b><span>${d}</span></label>`).join('')}
+          </div>
+          ${s.delivery !== 'quiz' ? `<div class="field" style="margin-top:12px"><label for="s-di">Instruções da entrega</label><textarea id="s-di" class="textarea" style="min-height:70px" data-f="deliveryInstructions" placeholder="Ex.: envie um .zip com o código e um README">${esc(s.deliveryInstructions)}</textarea></div>` : ''}
+        </section>
+
+        <section class="card ed-section" aria-labelledby="h-cor">
+          <div class="ed-section-head"><div><span class="eyebrow">Correção</span><h2 id="h-cor">${s.delivery === 'quiz' ? 'Questões do quiz' : 'Como o step é corrigido'}</h2></div>${s.delivery !== 'quiz' ? aiBtn('criteria', 'sugerir critérios') : ''}</div>
+          ${s.delivery === 'quiz' ? quizEditor(s) : `
+            <div class="choices" role="radiogroup" aria-label="Tipo de correção">
+              <label class="choice"><input type="radio" name="grading" value="manual" ${s.grading === 'manual' ? 'checked' : ''}><b>${icon('eye', 'icon-sm')} Manual</b><span>Você aprova ou reprova na Supervisão.</span></label>
+              <label class="choice"><input type="radio" name="grading" value="ia" ${s.grading === 'ia' ? 'checked' : ''}><b>${icon('sparkles', 'icon-sm')} Por IA</b><span>Corrige sozinha pelos critérios. Pendente não trava o participante.</span></label>
+              <label class="choice"><input type="radio" name="grading" value="pares" ${s.grading === 'pares' ? 'checked' : ''}><b>${icon('users', 'icon-sm')} Revisão entre pares</b><span>Colegas que já passaram do step revisam. Você só arbitra.</span></label>
+            </div>
+            ${s.grading === 'pares' ? `<div class="form-grid" style="margin-top:12px"><div class="field"><label for="s-peers">Revisões por entrega</label><select id="s-peers" class="select" data-peers>${[2, 3].map((n) => `<option value="${n}" ${(s.peers || 2) === n ? 'selected' : ''}>${n} colegas</option>`).join('')}</select></div>
+              <span class="hint full">Aprova com a maioria. Se ninguém revisar em 3 dias, a entrega vai para a sua fila na Supervisão.</span></div>` : ''}
+            ${s.grading === 'ia' ? `<fieldset class="field" style="border:0;padding:0;margin:12px 0 0"><legend style="font-weight:600;font-size:13px;margin-bottom:6px">Chave de IA usada na correção</legend><div class="choices">
+              <label class="choice"><input type="radio" name="iaPayer" value="criador" ${s.iaPayer === 'criador' ? 'checked' : ''}><b>Minha chave</b><span>Você paga a correção.</span></label>
+              <label class="choice"><input type="radio" name="iaPayer" value="participante" ${s.iaPayer === 'participante' ? 'checked' : ''}><b>Chave do participante</b><span>Sem chave ou crédito, a correção aguarda e avisa.</span></label></div></fieldset>` : ''}
+            <div class="field" style="margin-top:12px"><label for="s-cr">${s.grading === 'ia' ? 'Critérios que a IA vai usar' : s.grading === 'pares' ? 'Critérios que os colegas vão usar' : 'Critérios de aprovação (opcional)'}</label><textarea id="s-cr" class="textarea" style="min-height:90px" data-f="criteria" placeholder="- Atende ao enunciado&#10;- Funciona do começo ao fim">${esc(s.criteria)}</textarea><span class="hint">O participante vê estes critérios antes de entregar.</span></div>`}
+        </section>
+      </div>`;
+    }
+
+    function configTab() {
+      const cs = DATA.courses;
+      return `<form class="stack" style="gap:var(--ds-space-4)" data-config onsubmit="return false">
+        <section class="card ed-section"><div class="ed-section-head"><div><span class="eyebrow">Briefing</span><h2>Identidade da trilha</h2></div></div>
+          <div class="form-grid">
+            <div class="field full"><label for="c-title">Nome da trilha</label><input id="c-title" class="input" data-c="title" value="${esc(t.title)}"></div>
+            <div class="field full"><span class="label" style="font-weight:600;font-size:13px">Capa</span>
+              <div class="cover-pick">${COVERS.map((k) => `<label><input type="radio" name="cover" value="${k}" ${!t.coverImg && t.cover === k ? 'checked' : ''} aria-label="Capa ${k}"><span class="cover cover--${k}"><span class="cover-glyph">${esc(t.glyph)}</span></span></label>`).join('')}
+                ${t.coverImg ? `<label><input type="radio" name="cover" value="img" checked aria-label="Imagem enviada"><span class="cover cover--img" style="background-image:url('${t.coverImg}')"></span></label>` : ''}
+                <label class="dropzone" style="width:96px;aspect-ratio:16/10;padding:6px;font-size:11px">${icon('image')}Enviar imagem<input type="file" accept="image/*" hidden data-coverfile></label></div></div>
+            <div class="field full"><label for="c-obj">Objetivo geral</label><textarea id="c-obj" class="textarea" style="min-height:70px" data-c="objective">${esc(t.objective)}</textarea></div>
+            <div class="field full"><label for="c-fp">Projeto Final</label><textarea id="c-fp" class="textarea" style="min-height:70px" data-c="finalProject">${esc(t.finalProject)}</textarea></div>
+            <div class="field"><label for="c-tech">Tecnologias e ferramentas</label><input id="c-tech" class="input" data-c="tech" value="${esc(t.tech || '')}"></div>
+            <div class="field"><label for="c-dur">Duração estimada</label><input id="c-dur" class="input" data-c="duration" value="${esc(t.duration || '')}"></div>
+            <div class="field"><label for="c-area">Área</label><input id="c-area" class="input" data-c="area" value="${esc(t.area || '')}"></div>
+            <div class="field"><label for="c-level">Nível prévio</label><select id="c-level" class="select" data-c="level">${['iniciante', 'intermediário', 'avançado'].map((l) => `<option ${t.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          </div></section>
+        <section class="card ed-section"><div class="ed-section-head"><div><span class="eyebrow">Acesso</span><h2>Contexto e visibilidade</h2></div></div>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="kind" value="disciplina" ${t.kind === 'disciplina' ? 'checked' : ''}><b>${icon('book', 'icon-sm')} Disciplina do campus</b><span>Na coleção da disciplina.</span></label>
+            <label class="choice"><input type="radio" name="kind" value="extensao" ${t.kind === 'extensao' ? 'checked' : ''}><b>${icon('users', 'icon-sm')} Projeto de extensão</b><span>Na coleção do projeto.</span></label>
+            <label class="choice"><input type="radio" name="kind" value="livre" ${t.kind === 'livre' ? 'checked' : ''}><b>${icon('compass', 'icon-sm')} Tema livre</b><span>Tema novo ou existente.</span></label>
+          </div>
+          ${t.kind === 'disciplina' ? (() => { const mine = cs.filter((c) => c.disciplineId === t.disciplineId); const c = V.course(t.courseId); return `<div class="form-grid" style="margin-top:12px">
+            <div class="field"><label for="c-disc">Disciplina</label><select id="c-disc" class="select" data-c="disciplineId">${DATA.disciplines.map((x) => `<option value="${x.id}" ${t.disciplineId === x.id ? 'selected' : ''}>${esc(x.code)} · ${esc(x.name)}</option>`).join('')}</select></div>
+            <div class="field"><label for="c-course">Turma vinculada no Canvas</label><select id="c-course" class="select" data-c="courseId" ${mine.length ? '' : 'disabled'}><option value="">Sem vínculo com turma</option>${mine.map((x) => `<option value="${x.id}" ${t.courseId === x.id ? 'selected' : ''}>${esc(x.section)} · você é ${x.role}</option>`).join('')}</select></div>
+            <span class="hint full">${!mine.length ? 'Você não está em nenhuma turma desta disciplina no Canvas.' : c && c.role === 'professor' ? `${icon('grad', 'icon-sm')} Você leciona esta turma: a trilha mostra o selo de professor. <span class="tbd">Selo após o semestre · Q-007</span>` : c ? 'Você é aluno desta turma: sem selo, a trilha funciona igual.' : 'Sem turma: a trilha fica aberta na coleção da disciplina.'}</span></div>`; })() : ''}
+          ${t.kind === 'extensao' ? `<div class="field" style="margin-top:12px"><label for="c-ext">Projeto de extensão</label><select id="c-ext" class="select" data-c="extensionId">${DATA.extensions.map((x) => `<option value="${x.id}" ${t.extensionId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
+          ${t.kind === 'livre' ? `<div class="field" style="margin-top:12px"><label for="c-theme">Tema</label><input id="c-theme" class="input" list="c-themes" data-c="theme" value="${esc(t.theme || '')}" placeholder="Tema novo ou existente"><datalist id="c-themes">${[...new Set(V.allTrails().filter((x) => x.kind === 'livre' && x.theme).map((x) => x.theme))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>` : ''}
+          <div class="choices" style="margin-top:12px">
+            <label class="choice"><input type="radio" name="visibility" value="publica" ${t.visibility === 'publica' ? 'checked' : ''}><b>${icon('globe', 'icon-sm')} Pública</b><span>Aparece na busca do catálogo.</span></label>
+            <label class="choice"><input type="radio" name="visibility" value="privada" ${t.visibility === 'privada' ? 'checked' : ''}><b>${icon('lock', 'icon-sm')} Privada</b><span>Só entra quem tiver o link.</span></label>
+            ${t.kind === 'disciplina' && V.course(t.courseId) ? `<label class="choice"><input type="radio" name="visibility" value="turma" ${t.visibility === 'turma' ? 'checked' : ''}><b>${icon('users', 'icon-sm')} Turma</b><span>Alunos da turma e links com sua permissão.</span></label>` : ''}
+          </div></section>
+        <section class="card ed-section"><div class="ed-section-head"><div><span class="eyebrow">Colaboração</span><h2>Coautores, remix e requisitos</h2></div></div>
+          <div class="stack">
+            <div class="field"><span style="font-weight:600;font-size:13px">Coautores</span><span class="hint">Podem editar steps e corrigir entregas. Só você exclui a trilha.</span>
+              <div class="people" style="margin:6px 0">${(t.coauthors || []).map((p, i) => `<span class="person-chip"><span class="avatar">${esc(p.initials)}</span>${esc(p.name)}<button class="icon-btn" type="button" data-codel="${i}" aria-label="Remover ${esc(p.name)}">${icon('x')}</button></span>`).join('') || '<span class="soft" style="font-size:13px">Só você.</span>'}</div>
+              <div class="row"><input id="co-name" class="input" list="co-people" placeholder="Nome de quem vai colaborar" style="flex:1"><datalist id="co-people">${[...new Set(V.allTrails().map((x) => x.author.name))].filter((n) => n !== DATA.me.name).map((n) => `<option value="${esc(n)}">`).join('')}</datalist><button class="btn btn-ghost" type="button" data-coadd>${icon('plus', 'icon-sm')} Convidar</button></div></div>
+            <label class="switch"><span><b>Aceitar pedidos de remix</b><br><span class="soft" style="font-size:12px">Outras pessoas podem pedir para copiar e adaptar a trilha. Cada pedido precisa da sua aprovação.</span></span><input type="checkbox" name="allowRemix" ${t.allowRemix !== false ? 'checked' : ''}></label>
+            <div class="field"><span style="font-weight:600;font-size:13px">Pré-requisitos</span><span class="hint">Trilhas que a pessoa precisa concluir antes de iniciar esta.</span>
+              <div class="choices" style="margin-top:6px">${V.allTrails().filter((x) => x.id !== t.id && x.status === 'publicada' && x.visibility !== 'privada').sort((a, b) => (V.contextOf(b).label === V.contextOf(t).label) - (V.contextOf(a).label === V.contextOf(t).label)).slice(0, 8).map((x) => `<label class="choice" style="flex-direction:row;gap:10px;align-items:center"><input type="checkbox" data-prereq="${x.id}" ${(t.prereqs || []).includes(x.id) ? 'checked' : ''} style="position:static;opacity:1;accent-color:var(--ds-secondary)"><span><b>${esc(x.title)}</b><br><span>${esc(V.contextOf(x).label)}</span></span></label>`).join('')}</div></div>
+            ${t.kind === 'extensao' ? `<div class="field" style="max-width:240px"><label for="c-hours">Horas de extensão</label><input id="c-hours" class="input" type="number" min="1" max="200" data-c="hours" value="${t.hours || ''}" placeholder="Ex.: 20"><span class="hint">Entram no certificado. A coordenação valida.</span></div>` : ''}
+          </div></section>
+        <section class="card ed-section"><div class="ed-section-head"><div><span class="eyebrow">Copiloto</span><h2>Uso de IA na criação</h2></div></div>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="copilot" value="cria" ${t.copilot === 'cria' ? 'checked' : ''}><b>IA propõe</b><span>Sugere steps, textos, roteiros e quizzes.</span></label>
+            <label class="choice"><input type="radio" name="copilot" value="ajuda" ${(t.copilot || 'ajuda') === 'ajuda' ? 'checked' : ''}><b>IA ajuda</b><span>Só quando eu pedir.</span></label>
+            <label class="choice"><input type="radio" name="copilot" value="nada" ${t.copilot === 'nada' ? 'checked' : ''}><b>Sem IA</b><span>Esconde os botões de IA.</span></label>
+          </div></section>
+        <section class="card ed-section danger-zone"><div class="ed-section-head"><div><span class="eyebrow">Zona de risco</span><h2>Publicação e exclusão</h2></div></div>
+          <div class="row">${t.status === 'publicada' ? `<button class="btn btn-ghost" type="button" data-unpublish>Voltar para rascunho</button>` : ''}<button class="btn btn-danger" type="button" data-delete>${icon('trash')}Excluir trilha</button></div>
+          <p class="soft" style="font-size:12px;margin-top:8px">Rascunho some do catálogo e não aceita novas pessoas; quem já cursa mantém o progresso.</p></section>
+      </form>`;
+    }
+
+    function render() {
+      syncFinal();
+      const ps = (state.participants[t.id] || []).length;
+      document.getElementById('main').innerHTML = `
+        ${V.hero({ eyebrow: `Trilhas / Editor${t.status === 'rascunho' ? ' · rascunho' : ' · publicada'}`, title: esc(t.title), sub: `Projeto Final: ${esc(t.finalProject)}`,
+          actions: `<a class="btn btn-ghost" href="cursar.html?id=${t.id}">${icon('eye')}Pré-visualizar</a>
+            ${t.status === 'publicada' ? `<a class="btn btn-ghost" href="supervisao.html?id=${t.id}">${icon('users')}Supervisão${ps ? ` · ${ps}` : ''}</a><a class="btn btn-primary" href="supervisao.html?id=${t.id}&tab=acesso">${icon('link')}Convidar</a>` : `<button class="btn btn-primary" type="button" data-publish>${icon('check')}Publicar</button>`}` })}
+        <div class="row" style="justify-content:space-between;margin-bottom:var(--ds-space-4)">
+          <div class="pills" role="tablist" aria-label="Editor">
+            <button class="pill" type="button" role="tab" data-tab="steps" aria-pressed="${tab === 'steps'}" aria-selected="${tab === 'steps'}">${t.steps.length} steps e conteúdo</button>
+            <button class="pill" type="button" role="tab" data-tab="config" aria-pressed="${tab === 'config'}" aria-selected="${tab === 'config'}">Configurações</button>
+          </div>
+          <span class="save-state" id="save-state" aria-live="polite">${icon('check')} Salvo neste navegador</span>
+        </div>
+        ${tab === 'steps' ? `<div class="editor">${stepList()}${stepPanel()}</div>` : configTab()}`;
+      bindDrop();
+    }
+
+    // ---------- Materiais (modal de criação/edição) ----------
+    function materialModal(type, idx) {
+      const s = t.steps[sel];
+      const m = idx != null ? s.materials[idx] : { id: uid('m'), type, title: '', body: '', url: '' };
+      let pendingFile = null;
+      const titleField = `<div class="field"><label for="m-title">Título</label><input id="m-title" class="input" value="${esc(m.title)}" placeholder="${{ texto: 'Ex.: Do modelo conceitual às tabelas', video: 'Ex.: Verbos HTTP na prática', link: 'Ex.: Guia de status HTTP', arquivo: 'Ex.: Wireframes de referência' }[type]}"></div>`;
+      let body = '';
+      if (type === 'texto') body = `<div class="field"><label for="m-body">Texto <span class="soft" style="font-weight:400">(aceita a mesma formatação da documentação)</span></label><textarea id="m-body" class="textarea md-editor" style="border-radius:var(--ds-radius);min-height:200px">${esc(m.body)}</textarea></div><div class="field"><label for="m-meta">Duração de leitura</label><input id="m-meta" class="input" value="${esc(m.meta || '')}" placeholder="Ex.: Leitura · 6 min"></div>`;
+      if (type === 'video') body = `<div class="field"><label for="m-url">Link do vídeo</label><input id="m-url" class="input" type="url" value="${esc(m.url)}" placeholder="https://www.youtube.com/watch?v=…"><span class="hint">Envio de vídeo não é aceito: publique no YouTube (ou outro serviço) e cole o link.</span></div><div id="m-prev"></div>`;
+      if (type === 'link') body = `<div class="field"><label for="m-url">Endereço</label><input id="m-url" class="input" type="url" value="${esc(m.url)}" placeholder="https://"></div>`;
+      if (type === 'arquivo') body = `<label class="dropzone" data-mfile-zone>${icon('upload')}<span data-mfile-name>${m.fileName ? `Atual: <b>${esc(m.fileName)}</b> · clique para trocar` : '<b>Escolha um arquivo</b> (documentos e imagens)'}</span><input type="file" hidden data-mfile></label>`;
+      modal(`<span class="eyebrow">${idx != null ? 'Editar' : 'Novo'} material · ${LABEL.material[type]}</span><h2>${idx != null ? esc(m.title) : 'Adicionar ' + LABEL.material[type].toLowerCase()}</h2>
+        <div class="stack" style="margin-top:12px">${titleField}${body}</div>
+        <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-primary" type="button" data-msave>${icon('check')}Salvar material</button></div>`,
+        (el, close) => {
+          const url = $('#m-url', el);
+          const prev = () => {
+            const box = $('#m-prev', el); if (!box) return;
+            const id = V.youtubeId(url.value);
+            box.innerHTML = id ? `<div class="yt-preview"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt=""><span><span class="badge badge--success">${icon('check')}YouTube reconhecido</span><br><span class="soft" style="font-size:12px">O participante assiste dentro do step.</span></span></div>`
+              : url.value.trim() ? (V.isUrl(url.value) ? `<div class="alert alert--info">${icon('link')}<span>Link de vídeo de outro serviço: o participante abre em nova aba.</span></div>` : `<div class="alert alert--error">${icon('alert')}<span>Isso não parece um link (comece com https://).</span></div>`) : '';
+          };
+          if (url) { url.addEventListener('input', prev); prev(); }
+          const fileIn = $('[data-mfile]', el);
+          if (fileIn) fileIn.addEventListener('change', async () => {
+            const f = fileIn.files[0]; if (!f) return;
+            if (f.type.startsWith('video/')) { toast('Vídeo não pode ser enviado: use “Vídeo por link”.', 'alert'); fileIn.value = ''; return; }
+            pendingFile = await V.readFile(f);
+            $('[data-mfile-name]', el).innerHTML = `<b>${esc(f.name)}</b> · ${V.fmtSize(f.size)}${pendingFile.dataUrl ? '' : ' · grande demais para guardar na demo: só o nome fica salvo'}`;
+            if (!$('#m-title', el).value) $('#m-title', el).value = f.name.replace(/\.[^.]+$/, '');
+          });
+          $('[data-msave]', el).addEventListener('click', () => {
+            const title = $('#m-title', el).value.trim();
+            if (type === 'texto') { m.body = $('#m-body', el).value; m.meta = $('#m-meta', el).value.trim() || 'Leitura'; if (!m.body.trim()) return toast('Escreva o texto.', 'alert'); }
+            if (type === 'video' || type === 'link') { if (!V.isUrl(url.value)) return toast('Informe um link válido, começando com https://', 'alert'); m.url = url.value.trim(); m.meta = type === 'video' ? `Vídeo por link${V.youtubeId(m.url) ? ' · YouTube' : ''}` : 'Link externo'; }
+            if (type === 'arquivo') { if (pendingFile) Object.assign(m, pendingFile, { dataUrl: pendingFile.dataUrl }); if (!m.fileName) return toast('Escolha um arquivo.', 'alert'); m.meta = `${(m.fileName.split('.').pop() || '').toUpperCase()} · ${V.fmtSize(m.size)}`; }
+            m.title = title || m.fileName || 'Sem título';
+            if (idx == null) s.materials.push(m);
+            touch(); close(); render(); toast('Material salvo.', 'check');
+          });
+        }, { wide: type === 'texto' });
+    }
+
+    async function addFiles(files) {
+      const s = t.steps[sel]; let n = 0;
+      for (const f of files) {
+        if (f.type.startsWith('video/')) { toast(`“${esc(f.name)}” é vídeo: use “Vídeo por link”.`, 'alert'); continue; }
+        const meta = await V.readFile(f);
+        s.materials.push({ id: uid('m'), type: 'arquivo', title: f.name.replace(/\.[^.]+$/, ''), ...meta, meta: `${(f.name.split('.').pop() || '').toUpperCase()} · ${V.fmtSize(f.size)}` });
+        n++;
+      }
+      if (n) { touch(); render(); toast(`${n} arquivo${n > 1 ? 's' : ''} adicionado${n > 1 ? 's' : ''}.`, 'upload'); }
+    }
+    function bindDrop() {
+      const z = $('[data-drop]'); if (!z) return;
+      const inp = $('[data-files]', z);
+      inp.addEventListener('change', () => addFiles(inp.files));
+      ['dragenter', 'dragover'].forEach((ev) => z.addEventListener(ev, (e) => { e.preventDefault(); z.classList.add('over'); }));
+      ['dragleave', 'drop'].forEach((ev) => z.addEventListener(ev, (e) => { e.preventDefault(); z.classList.remove('over'); }));
+      z.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
+    }
+
+    // ---------- Formatação da documentação ----------
+    function fmt(kind) {
+      const ta = $('#doc'); if (!ta) return;
+      const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value, selTxt = v.slice(a, b);
+      const lineStart = v.lastIndexOf('\n', a - 1) + 1;
+      let out, cursor;
+      const wrap = (l, r, ph) => { const txt = selTxt || ph; out = v.slice(0, a) + l + txt + r + v.slice(b); cursor = [a + l.length, a + l.length + txt.length]; };
+      const prefix = (p) => { const block = v.slice(lineStart, b) || ''; const lines = block.split('\n').map((ln, i) => (typeof p === 'function' ? p(i) : p) + ln.replace(/^(#{1,3} |- |\d+\. |> )/, '')); out = v.slice(0, lineStart) + lines.join('\n') + v.slice(b); cursor = [lineStart, lineStart + lines.join('\n').length]; };
+      if (kind === 'b') wrap('**', '**', 'negrito');
+      if (kind === 'i') wrap('*', '*', 'itálico');
+      if (kind === 'c') wrap('`', '`', 'código');
+      if (kind === 'a') wrap('[', '](https://)', 'texto do link');
+      if (kind === 'h') prefix('## ');
+      if (kind === 'ul') prefix('- ');
+      if (kind === 'ol') prefix((i) => `${i + 1}. `);
+      if (kind === 'q') prefix('> ');
+      ta.value = out; ta.focus(); ta.setSelectionRange(cursor[0], cursor[1]);
+      t.steps[sel].doc = out; touch();
+    }
+
+    // ---------- Publicação ----------
+    function publish() {
+      const blocking = [], warn = [];
+      if (!t.title.trim()) blocking.push('A trilha precisa de nome');
+      if (!t.finalProject.trim()) blocking.push('Defina o Projeto Final');
+      if (!t.steps.length) blocking.push('Adicione pelo menos um step');
+      t.steps.forEach((s, i) => { issues(s).forEach((x) => blocking.push(`Step ${i + 1}: ${x}`)); warnings(s).forEach((x) => warn.push(`Step ${i + 1}: ${x}`)); });
+      modal(`<span class="eyebrow">Publicar</span><h2>${blocking.length ? 'Falta pouco para publicar' : 'Tudo pronto para publicar'}</h2>
+        <ul class="checklist" style="margin:12px 0">
+          ${blocking.map((x) => `<li><span class="bad">${icon('x')}</span>${esc(x)}</li>`).join('')}
+          ${warn.map((x) => `<li><span style="color:var(--ds-warning)">${icon('alert')}</span>${esc(x)} <span class="soft">(não impede)</span></li>`).join('')}
+          ${!blocking.length ? `<li><span class="ok">${icon('check')}</span>${t.steps.length} steps, o último é o Projeto Final</li><li><span class="ok">${icon('check')}</span>Visibilidade: ${LABEL.visibility[t.visibility]}</li>` : ''}
+        </ul>
+        <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">${blocking.length ? 'Voltar e corrigir' : 'Cancelar'}</button>${blocking.length ? '' : `<button class="btn btn-primary" type="button" data-go>${icon('check')}Publicar agora</button>`}</div>`,
+        (m, close) => { const go = $('[data-go]', m); if (go) go.addEventListener('click', () => { t.status = 'publicada'; touch(); close(); render(); toast(t.visibility === 'publica' ? 'Publicada: já aparece no catálogo.' : 'Publicada. Gere um link para convidar pessoas.', 'check'); }); });
+    }
+
+    // ---------- Eventos ----------
+    document.addEventListener('input', (e) => {
+      const el = e.target, d = el.dataset;
+      if (tab === 'steps' && t.steps[sel]) {
+        const s = t.steps[sel];
+        if (d.f) { s[d.f] = el.value; if (d.f === 'title') { const li = $(`[data-list-title="${sel}"]`); if (li) li.textContent = el.value || 'Sem título'; } touch(); }
+        if (d.q !== undefined) { s.quiz[d.q].q = el.value; touch(); }
+        if (d.opt) { const [qi, oi] = d.opt.split(':').map(Number); s.quiz[qi].options[oi] = el.value; touch(); }
+      }
+      if (d.c) {
+        t[d.c] = el.value;
+        if (d.c === 'title') { t.glyph = (el.value.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2)) || 'Aa'; $('.hero h1').textContent = el.value; }
+        if (d.c === 'finalProject') $('.hero-sub').textContent = 'Projeto Final: ' + el.value;
+        touch();
+      }
+    });
+    document.addEventListener('change', async (e) => {
+      const el = e.target, s = t.steps[sel];
+      if (tab === 'steps' && s) {
+        if (el.name === 'delivery') { s.delivery = el.value; if (s.delivery === 'quiz') { s.grading = 'quiz'; if (!s.quiz.length) s.quiz.push({ q: '', options: ['', ''], answer: 0 }); } else if (s.grading === 'quiz') s.grading = 'manual'; touch(); render(); }
+        if (el.name === 'grading') { s.grading = el.value; touch(); render(); }
+        if (el.name === 'iaPayer') { s.iaPayer = el.value; touch(); }
+        if (el.dataset.peers !== undefined) { s.peers = Number(el.value); touch(); }
+        if (el.dataset.ans) { const [qi, oi] = el.dataset.ans.split(':').map(Number); s.quiz[qi].answer = oi; touch(); render(); }
+      }
+      if (tab === 'config') {
+        if (el.name === 'cover') { if (el.value !== 'img') { t.cover = el.value; delete t.coverImg; } touch(); render(); }
+        if (el.name === 'kind') { t.kind = el.value; if (t.kind === 'disciplina' && !t.disciplineId) t.disciplineId = DATA.disciplines[0].id; if (t.kind === 'extensao' && !t.extensionId) t.extensionId = DATA.extensions[0].id; }
+        if (el.dataset.c === 'disciplineId') { t.courseId = ''; }
+        if (el.dataset.c === 'courseId' || el.dataset.c === 'disciplineId') { const c = V.course(t.courseId); if (c && c.disciplineId !== t.disciplineId) t.courseId = ''; }
+        if (!(t.kind === 'disciplina' && V.course(t.courseId)) && t.visibility === 'turma') t.visibility = 'publica';
+        if (el.name === 'visibility') t.visibility = el.value;
+        if (el.name === 'copilot') t.copilot = el.value;
+        if (el.name === 'allowRemix') { t.allowRemix = el.checked; touch(); }
+        if (el.dataset.prereq) { const set = new Set(t.prereqs || []); el.checked ? set.add(el.dataset.prereq) : set.delete(el.dataset.prereq); t.prereqs = [...set]; touch(); }
+        if (el.dataset.c === 'hours') { t.hours = Number(el.value) || undefined; touch(); }
+        if (el.name === 'kind' || el.dataset.c === 'courseId' || el.dataset.c === 'disciplineId') { const c = V.course(t.courseId); t.author.teacherBadge = t.kind === 'disciplina' && !!c && c.role === 'professor'; }
+        if (el.dataset.coverfile !== undefined) {
+          const f = el.files[0]; if (!f) return;
+          if (!f.type.startsWith('image/')) return toast('A capa precisa ser uma imagem.', 'alert');
+          const r = await V.readFile(f, 900 * 1024);
+          if (!r.dataUrl) return toast('Imagem grande demais para a demo (máx. 900 KB).', 'alert');
+          t.coverImg = r.dataUrl; toast('Capa atualizada.', 'image');
+        }
+        if (['kind', 'visibility', 'copilot', 'courseId', 'disciplineId', 'extensionId'].includes(el.name || el.dataset.c) || el.dataset.coverfile !== undefined) { touch(); render(); }
+      }
+    });
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('button'); if (!el) return;
+      const d = el.dataset, s = t.steps[sel];
+      if (d.tab) { tab = d.tab; history.replaceState(null, '', `?id=${t.id}${tab === 'config' ? '&tab=config' : ''}`); render(); return; }
+      if (d.sel !== undefined) { sel = Number(d.sel); docMode = 'edit'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      if (d.addStep !== undefined) {
+        t.steps.push(V.normalizeStep({ id: uid('s'), title: '', summary: '', delivery: 'arquivo', grading: 'manual', materials: [] }));
+        sel = t.steps.length - 1; tab = 'steps'; touch(); render(); $('#s-title').focus(); return;
+      }
+      if (d.smove) { const j = sel + Number(d.smove); [t.steps[sel], t.steps[j]] = [t.steps[j], t.steps[sel]]; sel = j; touch(); render(); return; }
+      if (d.sdel !== undefined) {
+        modal(`<span class="eyebrow">Excluir step</span><h2>Excluir “${esc(s.title || 'Sem título')}”?</h2><p>A documentação, os ${s.materials.length} materiais e a configuração de correção deste step serão apagados.</p>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-danger" type="button" data-ok>Excluir step</button></div>`,
+          (m, close) => $('[data-ok]', m).addEventListener('click', () => { t.steps.splice(sel, 1); sel = Math.max(0, sel - 1); touch(); close(); render(); toast('Step excluído.', 'trash'); }));
+        return;
+      }
+      if (d.docmode) { docMode = d.docmode; render(); return; }
+      if (d.fmt) { fmt(d.fmt); return; }
+      if (d.madd) { if (d.madd === 'arquivo') { materialModal('arquivo'); } else materialModal(d.madd); return; }
+      if (d.medit !== undefined) { materialModal(s.materials[d.medit].type, Number(d.medit)); return; }
+      if (d.mmove) { const [i, dir] = d.mmove.split(':').map(Number); [s.materials[i], s.materials[i + dir]] = [s.materials[i + dir], s.materials[i]]; touch(); render(); return; }
+      if (d.mdel !== undefined) { const [m] = s.materials.splice(Number(d.mdel), 1); touch(); render(); toast(`“${esc(m.title)}” removido.`, 'trash'); return; }
+      if (d.qadd !== undefined) { s.quiz.push({ q: '', options: ['', ''], answer: 0 }); touch(); render(); $(`#q-${s.quiz.length - 1}`).focus(); return; }
+      if (d.qdel !== undefined) { s.quiz.splice(Number(d.qdel), 1); touch(); render(); return; }
+      if (d.oadd !== undefined) { s.quiz[d.oadd].options.push(''); touch(); render(); return; }
+      if (d.odel) { const [qi, oi] = d.odel.split(':').map(Number); const q = s.quiz[qi]; q.options.splice(oi, 1); if (q.answer >= q.options.length || q.answer === oi) q.answer = 0; else if (q.answer > oi) q.answer -= 1; touch(); render(); return; }
+      if (d.aigen) {
+        const k = d.aigen;
+        withAI(() => {
+          if (k === 'doc') aiPropose('Documentação do step', md(gen.doc(s)), () => { s.doc = s.doc.trim() ? `${s.doc}\n\n${gen.doc(s)}` : gen.doc(s); docMode = 'preview'; }, s.doc.trim() ? 'Acrescentar ao texto' : 'Usar este texto');
+          if (k === 'script') aiPropose('Roteiro de vídeo', md(gen.script(s)), () => s.materials.push({ id: uid('m'), type: 'texto', title: `Roteiro de vídeo · ${s.title || 'step'}`, body: gen.script(s), meta: 'Roteiro · 8 min de vídeo' }), 'Adicionar como material');
+          if (k === 'criteria') aiPropose('Critérios de correção', md(gen.criteria(s)), () => { s.criteria = gen.criteria(s); }, 'Usar critérios');
+          if (k === 'quiz') { const qs = gen.quiz(s); aiPropose('Questões do quiz', qs.map((q, i) => `<p><b>${i + 1}. ${esc(q.q)}</b></p><ul style="margin:0 0 10px;padding-left:18px">${q.options.map((o, oi) => `<li>${oi === q.answer ? `<b>${esc(o)} ✓</b>` : esc(o)}</li>`).join('')}</ul>`).join(''), () => { s.quiz = s.quiz.filter((q) => q.q.trim()).concat(qs); }, 'Adicionar questões'); }
+          if (k === 'steps') {
+            const props = gen.steps();
+            aiPropose('Sequência de steps', `<p class="soft" style="margin-bottom:8px">Desmarque o que não quiser. Baseado no Projeto Final: <b>${esc(t.finalProject)}</b>.</p>${props.map((p, i) => `<label class="choice" style="flex-direction:row;gap:10px;margin-bottom:6px"><input type="checkbox" data-pp="${i}" checked style="position:static;opacity:1;accent-color:var(--ds-secondary)"><span><b>${i + 1}. ${esc(p.title)}</b><br><span>${esc(p.summary)} · entrega: ${LABEL.delivery[p.delivery].toLowerCase()}</span></span></label>`).join('')}`,
+              (m) => {
+                const keep = props.filter((p, i) => $(`[data-pp="${i}"]`, m).checked);
+                keep.forEach((p) => { const st = V.normalizeStep({ id: uid('s'), title: p.title, summary: p.summary, delivery: p.delivery, grading: p.delivery === 'quiz' ? 'quiz' : 'manual', materials: [] }); if (st.delivery === 'quiz') st.quiz = gen.quiz(st); st.doc = gen.doc(st); t.steps.push(st); });
+                sel = Math.max(0, t.steps.length - keep.length);
+              }, 'Adicionar selecionados');
+          }
+        });
+        return;
+      }
+      if (d.coadd !== undefined) {
+        const n = $('#co-name').value.trim(); if (n.length < 3) return toast('Escreva o nome de quem vai colaborar.', 'alert');
+        t.coauthors = (t.coauthors || []).concat({ name: n, initials: n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() }); touch(); render(); toast(`${esc(n)} foi convidado como coautor.`, 'users'); return;
+      }
+      if (d.codel !== undefined) { t.coauthors.splice(Number(d.codel), 1); touch(); render(); return; }
+      if (d.library !== undefined) {
+        const lib = [];
+        state.ownTrails.forEach((x) => x.steps.forEach((st) => st.materials.forEach((m) => { if (!(x.id === t.id && st === s) && !lib.some((y) => y.title === m.title && y.type === m.type)) lib.push({ m, from: `${x.title} · ${st.title || 'step'}` }); })));
+        modal(`<span class="eyebrow">Biblioteca de materiais</span><h2>Reaproveitar material</h2><p class="soft">Materiais que você já usou nas suas trilhas. Adicionar cria uma cópia neste step.</p>
+          <div class="stack" style="max-height:50vh;overflow:auto;margin-top:10px">${lib.map((x, i) => `<label class="choice" style="flex-direction:row;gap:10px;align-items:center"><input type="checkbox" data-lib="${i}" style="position:static;opacity:1;accent-color:var(--ds-secondary)"><span><b>${esc(x.m.title)}</b><br><span>${LABEL.material[x.m.type]} · ${esc(x.from)}</span></span></label>`).join('') || '<div class="empty">Nenhum material nas suas outras trilhas ainda.</div>'}</div>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-primary" type="button" data-ok>Adicionar selecionados</button></div>`,
+          (m, close) => $('[data-ok]', m).addEventListener('click', () => {
+            const pick = lib.filter((x, i) => $(`[data-lib="${i}"]`, m).checked);
+            if (!pick.length) return toast('Selecione pelo menos um material.', 'alert');
+            pick.forEach((x) => s.materials.push({ ...V.clone(x.m), id: uid('m') })); touch(); close(); render(); toast(`${pick.length} material(is) adicionado(s).`, 'book');
+          }), { wide: true });
+        return;
+      }
+      if (d.publish !== undefined) { publish(); return; }
+      if (d.unpublish !== undefined) { t.status = 'rascunho'; touch(); render(); toast('A trilha voltou para rascunho.', 'edit'); return; }
+      if (d.delete !== undefined) {
+        modal(`<span class="eyebrow">Excluir trilha</span><h2>Excluir “${esc(t.title)}”?</h2><p>Isso apaga a trilha, os steps, os materiais e o acompanhamento de ${(state.participants[t.id] || []).length} participante(s). <b>Não dá para desfazer.</b></p>
+          <div class="field"><label for="confirm-name">Digite o nome da trilha para confirmar</label><input id="confirm-name" class="input" autocomplete="off"></div>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-danger" type="button" data-ok>Excluir definitivamente</button></div>`,
+          (m) => $('[data-ok]', m).addEventListener('click', () => {
+            if ($('#confirm-name', m).value.trim() !== t.title.trim()) return toast('O nome não confere.', 'alert');
+            state.ownTrails = state.ownTrails.filter((x) => x.id !== t.id);
+            state.corrections = state.corrections.filter((c) => c.trailId !== t.id);
+            delete state.enrollments[t.id]; save(); location.href = 'index.html';
+          }));
+      }
+    });
+    render();
+    if (V.param('propor') && ai() && !t.steps.length) setTimeout(() => $('[data-aigen="steps"]').click(), 300);
+    if (V.param('nova')) toast('Trilha criada como rascunho. Monte os steps e publique quando quiser.', 'check');
+  </script>
+</body>
+</html>

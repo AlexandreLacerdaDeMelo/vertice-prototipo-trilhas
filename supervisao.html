@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supervisão · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+  <style>
+    .corr { display: grid; grid-template-columns: 1fr 320px; gap: var(--ds-space-4); padding: var(--ds-space-4); animation: rise 300ms both; }
+    @media (max-width: 900px) { .corr { grid-template-columns: 1fr; } }
+    .sel-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; background: var(--ds-surface-support); border-bottom: 1px solid var(--ds-divider); }
+    .table input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--ds-secondary); }
+  </style>
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, save, icon, esc, toast, modal, $, $$ } = V;
+    V.shell();
+    state.removed = state.removed || {};
+    const owned = V.allTrails().filter((t) => t.owner);
+    let t = V.trailById(V.param('id')) || owned.find((x) => V.pendingFor(x.id)) || owned[0];
+    if (!t || !t.owner) { document.getElementById('main').innerHTML = `${V.hero({ eyebrow: 'Trilhas / Supervisão', title: 'Supervisão' })}${V.subnav('supervisao')}<div class="empty"><h3>Você ainda não criou trilhas</h3><p><a href="criar.html">Criar a primeira</a></p></div>`; throw new Error('sem trilhas'); }
+    let tab = ['participantes', 'correcoes', 'duvidas', 'analise', 'acesso'].includes(V.param('tab')) ? V.param('tab') : 'participantes';
+    state.remixIn = state.remixIn || {}; state.questions = state.questions || {};
+    const openQ = () => Object.values(state.questions[t.id] || {}).flat().filter((q) => !q.answers.some((a) => a.owner)).length;
+    const sel = new Set();
+
+    const list = (obj, id) => (obj[id] = obj[id] || []);
+    const stepTitle = (id) => (t.steps.find((s) => s.id === id) || {}).title || '—';
+    const stepIdx = (id) => t.steps.findIndex((s) => s.id === id) + 1;
+
+    function participantsTab() {
+      const ps = list(state.participants, t.id);
+      if (!ps.length) return `<div class="empty"><h3>Ninguém entrou ainda</h3><p>Gere um link de convite na aba <a href="#" data-tab="acesso">Acesso</a>.</p></div>`;
+      return `<div class="alert alert--info" style="margin-bottom:var(--ds-space-4)">${icon('shield')}<span>Os participantes foram avisados, antes do primeiro envio, de que você vê estes dados. Nenhum dado pessoal além do nome.</span></div>
+        <div class="card">
+          <div class="sel-bar" ${sel.size ? '' : 'hidden'}><b>${sel.size} selecionado${sel.size > 1 ? 's' : ''}</b><button class="btn btn-ghost btn-sm" type="button" data-bulk="remover">Remover</button><button class="btn btn-ghost btn-sm" type="button" data-bulk="banir">${icon('ban', 'icon-sm')} Banir</button></div>
+          <div class="table-wrap"><table class="table">
+            <thead><tr><th><input type="checkbox" data-all aria-label="Selecionar todos" ${sel.size === ps.length ? 'checked' : ''}></th><th>Participante</th><th>Step atual</th><th style="min-width:150px">Progresso</th><th>Entregas</th><th>Tentativas</th><th>Reprovações</th><th>Último acesso</th><th></th></tr></thead>
+            <tbody>${ps.map((p) => {
+              const stuck = p.fails >= 2 || /9 dias|semana/.test(p.lastSeen);
+              const pend = state.corrections.filter((c) => c.trailId === t.id && c.who === p.name).length;
+              return `<tr><td><input type="checkbox" data-pick="${p.id}" aria-label="Selecionar ${esc(p.name)}" ${sel.has(p.id) ? 'checked' : ''}></td>
+                <td><span class="person"><span class="avatar">${esc(p.name.split(' ').map((w) => w[0]).slice(0, 2).join(''))}</span><span>${esc(p.name)}${stuck ? `<br><span class="badge badge--warning" style="margin-top:4px">Pode precisar de ajuda</span>` : ''}</span></span></td>
+                <td>${stepIdx(p.current)}. ${esc(stepTitle(p.current))}</td><td>${V.bar(p.progress)}</td>
+                <td class="num">${p.deliveries}</td><td class="num">${p.attempts}</td><td class="num">${p.fails}</td><td style="white-space:nowrap">${esc(p.lastSeen)}</td>
+                <td style="white-space:nowrap">${pend ? `<button class="btn btn-secondary btn-sm" type="button" data-tab="correcoes">Corrigir (${pend})</button>` : ''} <button class="icon-btn" type="button" data-msg="${p.id}" aria-label="Enviar aviso para ${esc(p.name)}" title="Enviar aviso">${icon('send')}</button><button class="icon-btn" type="button" data-one="${p.id}" aria-label="Mais ações para ${esc(p.name)}">⋯</button></td></tr>`;
+            }).join('')}</tbody></table></div>
+        </div>`;
+    }
+
+    function correctionsTab() {
+      const cs = state.corrections.filter((c) => c.trailId === t.id);
+      if (!cs.length) return `<div class="empty"><h3>Nenhuma correção pendente</h3><p>Steps de quiz e de IA corrigem sozinhos; aqui ficam só as entregas de correção manual.</p></div>`;
+      return `<div class="stack">${cs.map((c, i) => `<article class="card corr" style="--i:${i}" aria-label="Entrega de ${esc(c.who)}">
+          <div class="stack" style="gap:8px">
+            <span class="eyebrow">Step ${stepIdx(c.stepId)} · ${esc(stepTitle(c.stepId))}</span>
+            <h3>${esc(c.who)}</h3>
+            <div class="badges"><span class="badge">${icon(c.kind === 'link' ? 'link' : 'file')}${esc(c.kind)}</span><span class="badge">${c.attempt}ª tentativa</span><span class="badge">${icon('clock')}${esc(c.when)}</span></div>
+            ${c.kind === 'texto' ? `<div class="reading">${esc(c.content)}</div>` : `<div class="material" style="grid-template-columns:40px 1fr auto"><span class="material-ico">${icon(c.kind === 'link' ? 'link' : 'file')}</span><span class="material-title" style="word-break:break-all">${esc(c.content)}</span>${c.kind === 'link' && V.isUrl(c.content) ? `<a class="btn btn-ghost btn-sm" href="${esc(c.content)}" target="_blank" rel="noopener">Abrir</a>` : `<button class="btn btn-ghost btn-sm" type="button" data-view>Abrir</button>`}</div>`}
+            ${(() => { const s = t.steps.find((x) => x.id === c.stepId); return s && s.criteria ? `<details><summary class="soft" style="cursor:pointer;font-size:13px">${icon('target', 'icon-sm')} Critérios do step</summary><div style="margin-top:6px">${V.md(s.criteria)}</div></details>` : ''; })()}
+          </div>
+          <div class="stack" style="gap:8px">
+            <div class="field"><label for="fb-${c.id}">Retorno ao participante</label><textarea id="fb-${c.id}" class="textarea" style="min-height:80px" placeholder="Opcional"></textarea></div>
+            <div class="row" style="justify-content:flex-end"><button class="btn btn-ghost btn-sm" type="button" data-grade="reprovado" data-c="${c.id}">${icon('x', 'icon-sm')} Reprovar</button><button class="btn btn-secondary btn-sm" type="button" data-grade="aprovado" data-c="${c.id}">${icon('check', 'icon-sm')} Aprovar</button></div>
+          </div></article>`).join('')}</div>
+        <p class="soft" style="font-size:12px;margin-top:12px">Reprovado pode refazer sem limite. O próximo step do participante só abre após a aprovação.</p>`;
+    }
+
+    // Dúvidas dos participantes, por step
+    function questionsTab() {
+      const byStep = (state.questions[t.id] = state.questions[t.id] || {});
+      const items = t.steps.flatMap((s) => (byStep[s.id] || []).map((q) => ({ q, s })));
+      if (!items.length) return `<div class="empty"><h3>Nenhuma dúvida ainda</h3><p>Quando alguém perguntar num step, aparece aqui.</p></div>`;
+      const open = items.filter((x) => !x.q.answers.some((a) => a.owner));
+      return `<div class="stack">${[...open, ...items.filter((x) => !open.includes(x))].map(({ q, s }) => `<article class="card card-pad stack" style="gap:8px">
+          <div class="row" style="justify-content:space-between"><span class="eyebrow">Step ${stepIdx(s.id)} · ${esc(s.title)} · ${esc(q.who)} · ${esc(q.when)}</span>${open.some((x) => x.q === q) ? '<span class="badge badge--warning">Sem resposta sua</span>' : '<span class="badge badge--success">Respondida</span>'}</div>
+          <div>${V.md(q.text)}</div>
+          ${q.answers.map((a) => `<div class="feedback"><span class="eyebrow">${esc(a.who)}${a.owner ? ' · autor' : ''}</span>${V.md(a.text)}</div>`).join('')}
+          <form class="row" data-answer="${q.id}" style="align-items:flex-end"><div class="field" style="flex:1"><label class="sr-only" for="ans-${q.id}">Resposta</label><input id="ans-${q.id}" class="input" placeholder="Responder"></div><button class="btn btn-secondary btn-sm" type="submit">${icon('send', 'icon-sm')} Responder</button></form>
+        </article>`).join('')}</div>`;
+    }
+
+    // Análise: onde as pessoas travam (dados de exemplo derivados dos participantes)
+    function analysisTab() {
+      const ps = list(state.participants, t.id);
+      if (!ps.length || !t.steps.length) return `<div class="empty"><h3>Ainda sem dados</h3><p>A análise aparece quando houver participantes.</p></div>`;
+      const rows = t.steps.map((s, i) => {
+        const reached = ps.filter((p) => stepIdx(p.current) - 1 >= i || p.progress >= 100).length;
+        const here = ps.filter((p) => p.current === s.id);
+        const fails = here.reduce((a, p) => a + p.fails, 0);
+        return { s, i, reached, here: here.length, fails, days: (1.5 + i * 1.2 + fails * 0.8).toFixed(1).replace('.', ',') };
+      });
+      const worst = rows.slice().sort((a, b) => (b.here + b.fails) - (a.here + a.fails))[0];
+      return `<div class="stack" style="gap:var(--ds-space-5)">
+        <div class="alert alert--warning">${icon('chart')}<span>O step com mais gente parada é <b>${stepIdx(worst.s.id)}. ${esc(worst.s.title)}</b> (${worst.here} pessoa${worst.here === 1 ? '' : 's'}, ${worst.fails} reprovaç${worst.fails === 1 ? 'ão' : 'ões'}). Vale rever a documentação ou os critérios.</span></div>
+        <section class="card card-pad stack"><div class="section-head" style="margin:0"><div><span class="eyebrow">Funil</span><h2>Quantos chegaram a cada step</h2></div></div>
+          <div class="funnel">${rows.map((r) => `<div class="funnel-row ${r === worst ? 'hot' : ''}"><span>${r.s.final ? '◆' : r.i + 1}. ${esc(r.s.title)}</span><div class="funnel-bar" role="img" aria-label="${r.reached} de ${ps.length}"><span style="--p:${Math.round((r.reached / ps.length) * 100)}%"></span></div><span class="mono">${r.reached}/${ps.length}</span></div>`).join('')}</div></section>
+        <div class="card"><table class="table"><thead><tr><th>Step</th><th>Parados aqui</th><th>Reprovações</th><th>Tempo médio</th></tr></thead><tbody>
+          ${rows.map((r) => `<tr><td>${r.s.final ? '◆' : r.i + 1}. ${esc(r.s.title)}</td><td class="num">${r.here}</td><td class="num">${r.fails}</td><td class="num">${r.days} dias</td></tr>`).join('')}</tbody></table></div>
+        <p class="soft" style="font-size:12px">Tempo médio e funil são estimativas da demo.</p></div>`;
+    }
+
+    function accessTab() {
+      const ls = list(state.links, t.id), rq = list(state.requests, t.id), bn = list(state.banned, t.id), rm = list(state.removed, t.id);
+      return `<div class="stack" style="gap:var(--ds-space-5)">
+        <section class="card card-pad stack" aria-labelledby="h-new">
+          <h2 id="h-new">Gerar link</h2>
+          <div class="form-grid">
+            <fieldset class="field full" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Tipo</legend><div class="choices">
+              <label class="choice"><input type="radio" name="ltype" value="convite" checked><b>Link convite</b><span>Quem abre entra direto.</span></label>
+              <label class="choice"><input type="radio" name="ltype" value="pedido"><b>Link com pedido de acesso</b><span>Quem abre pede e você aprova.</span></label></div></fieldset>
+            <div class="field"><label for="val">Validade</label><select id="val" class="select"><option>7 dias</option><option selected>30 dias</option><option>1 semestre</option></select><span class="hint"><span class="tbd">Duração de “semestre” e opções · Q-008</span></span></div>
+            <div class="field" style="justify-content:flex-end"><button class="btn btn-primary" type="button" data-genlink>${icon('link')}Gerar link</button></div>
+          </div>
+        </section>
+        ${rq.length ? `<section class="card" aria-labelledby="h-req"><div class="card-pad" style="padding-bottom:8px"><h2 id="h-req">Pedidos de acesso <span class="count">${rq.length}</span></h2></div>
+          <table class="table"><tbody>${rq.map((r) => `<tr><td><span class="person"><span class="avatar">${esc(r.name.split(' ').map((w) => w[0]).join(''))}</span>${esc(r.name)}</span></td><td class="soft">${esc(r.when)}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" type="button" data-req="no" data-r="${r.id}">Recusar</button> <button class="btn btn-secondary btn-sm" type="button" data-req="ok" data-r="${r.id}">Aprovar</button></td></tr>`).join('')}</tbody></table></section>` : ''}
+        <section class="card" aria-labelledby="h-links"><div class="card-pad" style="padding-bottom:8px"><h2 id="h-links">Links</h2></div>
+          ${ls.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Tipo</th><th>Validade</th><th>Criado</th><th>Quem entrou</th><th>Status</th><th></th></tr></thead><tbody>
+          ${ls.map((l) => `<tr><td><b>${l.type === 'convite' ? 'Convite' : 'Pedido de acesso'}</b></td><td>${esc(l.validity)}</td><td class="mono">${esc(l.created)}</td>
+            <td>${l.joined.length ? `<details><summary style="cursor:pointer">${l.joined.length} pessoa${l.joined.length > 1 ? 's' : ''}</summary><span class="soft">${l.joined.map(esc).join(', ')}</span></details>` : '<span class="soft">ninguém ainda</span>'}</td>
+            <td>${l.active ? '<span class="badge badge--success">Ativo</span>' : '<span class="badge">Cancelado</span>'}</td>
+            <td style="white-space:nowrap;text-align:right">${l.active ? `<button class="btn btn-ghost btn-sm" type="button" data-copy="${l.id}">${icon('link', 'icon-sm')} Ver link</button> <button class="btn btn-ghost btn-sm" type="button" data-cancel="${l.id}">Cancelar</button>` : ''}</td></tr>`).join('')}
+          </tbody></table></div>` : `<div class="card-pad"><div class="empty">Nenhum link gerado.</div></div>`}
+        </section>
+        ${(() => { const rx = list(state.remixIn, t.id); return `<section class="card card-pad" aria-labelledby="h-rx"><h2 id="h-rx" style="margin-bottom:4px">Pedidos de remix</h2>
+          <p class="soft" style="font-size:13px;margin-bottom:8px">${t.allowRemix === false ? 'Você não aceita pedidos de remix (mude no editor).' : 'Quem aprova recebe uma cópia editável, com crédito a você.'}</p>
+          ${rx.map((r) => `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--ds-divider);gap:12px"><span><b>${esc(r.name)}</b> · <span class="soft">${esc(r.when)}</span><br><span class="soft" style="font-size:13px">“${esc(r.why)}”</span></span><span style="white-space:nowrap"><button class="btn btn-ghost btn-sm" type="button" data-rx="no" data-r="${r.id}">Recusar</button> <button class="btn btn-secondary btn-sm" type="button" data-rx="ok" data-r="${r.id}">Autorizar</button></span></div>`).join('') || '<p class="soft">Nenhum pedido.</p>'}</section>`; })()}
+        <section class="card card-pad" aria-labelledby="h-out"><h2 id="h-out" style="margin-bottom:8px">Removidos e banidos</h2>
+          ${!rm.length && !bn.length ? '<p class="soft">Ninguém foi removido ou banido.</p>' : ''}
+          ${rm.map((p) => `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--ds-divider)"><span>${esc(p.name)} <span class="badge">Removido · progresso guardado (${p.progress}%)</span></span><button class="btn btn-ghost btn-sm" type="button" data-readd="${p.id}">Readicionar</button></div>`).join('')}
+          ${bn.map((p) => `<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--ds-divider)"><span>${esc(p.name)} <span class="badge badge--error">Banido · progresso apagado</span></span><button class="btn btn-ghost btn-sm" type="button" data-unban="${p.id}">Desbanir</button></div>`).join('')}
+        </section>
+      </div>`;
+    }
+
+    function render() {
+      const pend = V.pendingFor(t.id);
+      const ps = list(state.participants, t.id);
+      const avg = ps.length ? Math.round(ps.reduce((a, p) => a + p.progress, 0) / ps.length) : 0;
+      document.getElementById('main').innerHTML = `
+        ${V.hero({ eyebrow: 'Trilhas / Supervisão', title: esc(t.title), sub: `Projeto Final: ${esc(t.finalProject)} · <a href="editor.html?id=${t.id}" style="color:var(--ds-action-bg)">Editar trilha</a>`,
+          actions: `<div class="stats"><div class="stat"><span class="stat-label">Participantes</span><span class="stat-value">${ps.length}</span></div><span class="stat-div"></span><div class="stat"><span class="stat-label">Progresso médio</span><span class="stat-value">${avg}%</span></div><span class="stat-div"></span><div class="stat"><span class="stat-label">A corrigir</span><span class="stat-value is-accent">${pend}</span></div></div>` })}
+        ${V.subnav('supervisao')}
+        ${t.status === 'rascunho' ? `<div class="alert alert--warning" style="margin-bottom:var(--ds-space-4)">${icon('edit')}<span>Esta trilha está em <b>rascunho</b>: ninguém novo entra até você publicar. <a href="editor.html?id=${t.id}">Abrir o editor</a></span></div>` : ''}
+        ${V.param('publicada') ? `<div class="alert alert--success" style="margin-bottom:var(--ds-space-4)">${icon('check')}<span><b>Trilha publicada.</b> ${t.visibility === 'publica' ? 'Ela já aparece no catálogo.' : 'Gere um link para convidar pessoas.'} <a href="trilha.html?id=${t.id}">Ver como participante</a></span></div>` : ''}
+        <div class="row" style="margin-bottom:var(--ds-space-4);justify-content:space-between">
+          <div class="field" style="flex-direction:row;align-items:center;gap:10px"><label for="pick" class="eyebrow">Trilha</label>
+            <select id="pick" class="select" style="width:auto;min-width:260px">${owned.map((x) => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${esc(x.title)}${V.pendingFor(x.id) ? ` · ${V.pendingFor(x.id)} a corrigir` : ''}</option>`).join('')}</select></div>
+          <div class="pills" role="tablist" aria-label="Painéis">
+            ${[['participantes', 'Participantes'], ['correcoes', `Correções${pend ? ` (${pend})` : ''}`], ['duvidas', `Dúvidas${openQ() ? ` (${openQ()})` : ''}`], ['analise', 'Análise'], ['acesso', `Acesso${list(state.remixIn, t.id).length ? ` (${list(state.remixIn, t.id).length})` : ''}`]].map(([k, l]) => `<button class="pill" role="tab" type="button" data-tab="${k}" aria-pressed="${tab === k}" aria-selected="${tab === k}">${l}</button>`).join('')}
+          </div>
+        </div>
+        <div role="tabpanel">${{ participantes: participantsTab, correcoes: correctionsTab, duvidas: questionsTab, analise: analysisTab, acesso: accessTab }[tab]()}</div>`;
+      $('#pick').addEventListener('change', (e) => { t = V.trailById(e.target.value); sel.clear(); history.replaceState(null, '', `?id=${t.id}&tab=${tab}`); render(); });
+    }
+
+    function showLink(l) {
+      const url = new URL(`trilha.html?id=${t.id}&convite=${l.code}`, location.href).href;
+      modal(`<span class="eyebrow">${l.type === 'convite' ? 'Link convite · entra direto' : 'Link com pedido de acesso'}</span><h2>Compartilhe este link</h2>
+        <div class="field"><label for="lnk">Endereço · válido por ${esc(l.validity)}</label><input id="lnk" class="input" readonly value="${esc(url)}" style="font-family:var(--ds-font-mono);font-size:12px"></div>
+        <div class="modal-actions"><a class="btn btn-ghost" href="${esc(url)}">${icon('eye')}Abrir o link</a><button class="btn btn-primary" type="button" data-cp>${icon('copy')}Copiar</button></div>`,
+        (m) => { const inp = $('#lnk', m); inp.select(); $('[data-cp]', m).addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); } catch (e) { inp.select(); document.execCommand('copy'); } toast('Link copiado.', 'copy'); }); });
+    }
+
+    function out(ids, how) {
+      const ps = list(state.participants, t.id);
+      ids.forEach((id) => {
+        const i = ps.findIndex((p) => p.id === id); if (i < 0) return;
+        const [p] = ps.splice(i, 1);
+        if (how === 'banir') { list(state.banned, t.id).push({ ...p, progress: 0 }); state.corrections = state.corrections.filter((c) => !(c.trailId === t.id && c.who === p.name)); }
+        else list(state.removed, t.id).push(p);
+      });
+      sel.clear(); save(); render();
+    }
+    function confirmOut(ids, how) {
+      const names = list(state.participants, t.id).filter((p) => ids.includes(p.id)).map((p) => p.name);
+      modal(`<span class="eyebrow">${how === 'banir' ? 'Banir' : 'Remover'}</span><h2>${how === 'banir' ? 'Banir' : 'Remover'} ${names.length > 1 ? `${names.length} pessoas` : esc(names[0])}?</h2>
+        <p>${how === 'banir' ? '<b>Todo o progresso e as entregas serão apagados</b> e a pessoa não poderá voltar até ser desbanida.' : 'A pessoa sai da trilha, mas <b>o progresso fica guardado</b> caso volte.'}</p>
+        <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn ${how === 'banir' ? 'btn-danger' : 'btn-secondary'}" type="button" data-ok>${how === 'banir' ? 'Banir' : 'Remover'}</button></div>`,
+        (m, close) => $('[data-ok]', m).addEventListener('click', () => { close(); out(ids, how); toast(how === 'banir' ? 'Banido. Progresso apagado.' : 'Removido. Progresso guardado.', how === 'banir' ? 'ban' : 'check'); }));
+    }
+
+    document.addEventListener('change', (e) => {
+      if (e.target.matches('[data-all]')) { list(state.participants, t.id).forEach((p) => (e.target.checked ? sel.add(p.id) : sel.delete(p.id))); render(); }
+      if (e.target.matches('[data-pick]')) { e.target.checked ? sel.add(e.target.dataset.pick) : sel.delete(e.target.dataset.pick); render(); }
+    });
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-tab], button'); if (!el) return;
+      const d = el.dataset;
+      if (d.tab) { e.preventDefault(); tab = d.tab; history.replaceState(null, '', `?id=${t.id}&tab=${tab}`); render(); return; }
+      if (d.bulk) confirmOut([...sel], d.bulk);
+      if (d.one) {
+        const p = list(state.participants, t.id).find((x) => x.id === d.one);
+        modal(`<span class="eyebrow">Participante</span><h2>${esc(p.name)}</h2><p class="soft">Step ${stepIdx(p.current)} · ${p.progress}% · último acesso ${esc(p.lastSeen)}</p>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Fechar</button><button class="btn btn-ghost" type="button" data-m>${icon('send', 'icon-sm')} Aviso</button><button class="btn btn-ghost" type="button" data-r>Remover</button><button class="btn btn-danger" type="button" data-b>${icon('ban', 'icon-sm')} Banir</button></div>`,
+          (m, close) => { $('[data-m]', m).onclick = () => { close(); const b = document.createElement('button'); b.dataset.msg = p.id; document.body.appendChild(b); b.click(); b.remove(); }; $('[data-r]', m).onclick = () => { close(); confirmOut([p.id], 'remover'); }; $('[data-b]', m).onclick = () => { close(); confirmOut([p.id], 'banir'); }; });
+      }
+      if (d.grade) {
+        const c = state.corrections.find((x) => x.id === d.c);
+        if (c.preview && state.enrollments[t.id]) {
+          const en = state.enrollments[t.id]; en.feedback = en.feedback || {};
+          en.status[c.stepId] = d.grade;
+          const fbEl = document.getElementById(`fb-${c.id}`);
+          en.feedback[c.stepId] = (fbEl && fbEl.value.trim()) || (d.grade === 'aprovado' ? 'Aprovado pelo dono da trilha.' : 'Reprovado pelo dono da trilha: revise e reenvie.');
+        }
+        const p = list(state.participants, t.id).find((x) => x.name === c.who);
+        if (p) { if (d.grade === 'reprovado') p.fails += 1; else { const i = stepIdx(c.stepId); p.progress = Math.max(p.progress, Math.round((i / t.steps.length) * 100)); const nx = t.steps[i]; if (nx) p.current = nx.id; } }
+        state.corrections = state.corrections.filter((x) => x.id !== c.id); save(); render();
+        toast(d.grade === 'aprovado' ? `Entrega de ${esc(c.who)} aprovada e retorno enviado em Mensagens.` : `Entrega de ${esc(c.who)} reprovada. O retorno foi para Mensagens.`, d.grade === 'aprovado' ? 'check' : 'x');
+      }
+      if (d.view !== undefined) toast('Arquivo de exemplo: no Vértice real, abre o que foi entregue.', 'file');
+      if (d.copy) showLink(list(state.links, t.id).find((l) => l.id === d.copy));
+      if (d.genlink !== undefined) {
+        const type = $('input[name=ltype]:checked').value;
+        const l = { id: 'l' + Date.now(), code: `${t.id.slice(0, 4)}-${Math.random().toString(36).slice(2, 6)}`, type, validity: $('#val').value, created: new Date().toLocaleDateString('pt-BR'), joined: [], active: true };
+        list(state.links, t.id).unshift(l);
+        save(); render(); showLink(l);
+      }
+      if (d.msg) {
+        const p = list(state.participants, t.id).find((x) => x.id === d.msg);
+        modal(`<span class="eyebrow">Aviso ao participante</span><h2>Mensagem para ${esc(p.name)}</h2>
+          <div class="field"><label for="msg">Mensagem</label><textarea id="msg" class="textarea">Oi, ${esc(p.name.split(' ')[0])}! Vi que você está no step ${stepIdx(p.current)}. Se travou em algo, me conte que eu ajudo.</textarea></div>
+          <p class="soft" style="font-size:12px;margin-top:8px">Chega como aviso no Vértice e em Mensagens.</p>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-primary" type="button" data-send>${icon('send')}Enviar</button></div>`,
+          (m, close) => $('[data-send]', m).addEventListener('click', () => { state.messages.push({ to: p.name, trailId: t.id, text: $('#msg', m).value }); save(); close(); toast(`Aviso enviado para ${esc(p.name)}.`, 'send'); }));
+      }
+      if (d.cancel) { const l = list(state.links, t.id).find((x) => x.id === d.cancel); l.active = false; save(); render(); toast('Link cancelado: ninguém mais entra por ele.', 'x'); }
+      if (d.req) {
+        const rq = list(state.requests, t.id); const i = rq.findIndex((r) => r.id === d.r); const [r] = rq.splice(i, 1);
+        if (d.req === 'ok') list(state.participants, t.id).push({ id: 'p' + Date.now(), name: r.name, current: t.steps[0].id, progress: 0, deliveries: 0, attempts: 0, fails: 0, lastSeen: 'agora' });
+        save(); render(); toast(d.req === 'ok' ? `${esc(r.name)} entrou na trilha.` : 'Pedido recusado.', d.req === 'ok' ? 'check' : 'x');
+      }
+      if (d.rx) {
+        const rx = list(state.remixIn, t.id); const [r] = rx.splice(rx.findIndex((x) => x.id === d.r), 1);
+        save(); render(); toast(d.rx === 'ok' ? `${esc(r.name)} recebeu uma cópia da trilha, com crédito a você.` : 'Pedido de remix recusado.', d.rx === 'ok' ? 'remix' : 'x');
+      }
+      if (d.unban) { const bn = list(state.banned, t.id); bn.splice(bn.findIndex((p) => p.id === d.unban), 1); save(); render(); toast('Desbanido: pode entrar de novo por um link, começando do zero.', 'check'); }
+      if (d.readd) { const rm = list(state.removed, t.id); const [p] = rm.splice(rm.findIndex((x) => x.id === d.readd), 1); list(state.participants, t.id).push(p); save(); render(); toast(`${esc(p.name)} voltou com o progresso guardado.`, 'check'); }
+    });
+    document.addEventListener('submit', (e) => {
+      const f = e.target.closest('[data-answer]'); if (!f) return;
+      e.preventDefault();
+      const v = f.querySelector('input').value.trim(); if (v.length < 3) return toast('Escreva a resposta.', 'alert');
+      const q = Object.values(state.questions[t.id] || {}).flat().find((x) => x.id === f.dataset.answer);
+      q.answers.push({ who: VTX.DATA.me.name, owner: true, when: 'agora', text: v }); save(); render(); toast('Resposta publicada no step.', 'chat');
+    });
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coleção · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    // Coleção = uma disciplina do campus (?disc=) ou um projeto de extensão (?ext=).
+    const V = VTX;
+    const { state, DATA, allTrails, trailCard, icon, esc, $ } = V;
+    V.shell();
+    const discId = V.param('disc'), extId = V.param('ext');
+    const d = discId && V.discipline(discId), x = extId && V.extension(extId);
+    const main = document.getElementById('main');
+    if (!d && !x) {
+      main.innerHTML = `<div class="empty"><h3>Coleção não encontrada</h3><p><a href="explorar.html">Voltar ao catálogo</a></p></div>`;
+    } else {
+      const visible = (t) => t.status === 'publicada' && t.visibility !== 'privada' && V.hasAccess(t) && !state.reports.some((r) => r.trailId === t.id && r.decision === 'ocultar');
+      const all = allTrails().filter((t) => (d ? t.kind === 'disciplina' && t.disciplineId === d.id : t.kind === 'extensao' && t.extensionId === x.id));
+      const list = all.filter(visible).sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || b.popularity - a.popularity);
+      const hiddenTurma = all.filter((t) => t.visibility === 'turma' && !V.hasAccess(t)).length;
+      const mine = all.filter((t) => t.owner);
+      const myCourse = d && DATA.courses.find((c) => c.disciplineId === d.id);
+      const participants = list.reduce((a, t) => a + t.participants, 0);
+      const createHref = `criar.html?${d ? `disc=${d.id}` : `ext=${x.id}`}`;
+
+      // WebTech: caminho sugerido (Onboarding primeiro), o resto em grade.
+      state.frontRequests = state.frontRequests || {};
+      const done = (id) => { const tr = V.trailById(id); return tr && V.realEnrollment(tr) && V.isDone(tr); };
+      const path = x && x.fronts
+        ? `<section class="section"><div class="section-head"><div><span class="eyebrow">Equipe</span><h2>Quem toca o projeto</h2></div></div>
+            <div class="people">${x.coordination.map((p) => `<span class="person-chip"><span class="avatar">${esc(p.initials)}</span><span><b>${esc(p.name)}</b><br><span class="soft" style="font-size:12px">${esc(p.role)}</span></span></span>`).join('')}</div></section>
+          <section class="section"><div class="section-head"><div><span class="eyebrow">Por onde começar</span><h2>Frentes e trilhas obrigatórias</h2></div></div>
+            <p class="soft" style="margin-bottom:var(--ds-space-3)">Para entrar numa frente, conclua o Onboarding e a trilha da frente. Depois peça entrada: a liderança da frente aprova.</p>
+            <div class="coll-grid">${x.fronts.map((f) => { const miss = f.required.filter((id) => !done(id)); const req = state.frontRequests[f.id]; return `<div class="front">
+              <span class="eyebrow">${f.members} membros · liderança: ${esc(f.lead)}</span><span class="coll-name">${esc(f.name)}</span>
+              <div class="stack" style="gap:4px">${f.required.map((id) => { const tr = V.trailById(id); return `<a href="trilha.html?id=${id}" class="row" style="justify-content:space-between;font-size:13px"><span>${esc(tr.title)}</span>${done(id) ? `<span class="badge badge--success">${icon('check')}Ok</span>` : '<span class="badge">A fazer</span>'}</a>`; }).join('')}</div>
+              ${req === 'pendente' ? `<span class="badge badge--warning" style="align-self:flex-start">${icon('clock')}Pedido enviado</span>` : req === 'aceito' ? `<span class="badge badge--success" style="align-self:flex-start">${icon('check')}Você faz parte</span>`
+                : miss.length ? `<span class="soft" style="font-size:12px">Falta${miss.length > 1 ? 'm' : ''} ${miss.length} trilha${miss.length > 1 ? 's' : ''} para pedir entrada.</span>` : `<button class="btn btn-secondary btn-sm" type="button" data-front="${f.id}" style="align-self:flex-start">Pedir entrada na frente</button>`}
+            </div>`; }).join('')}</div></section>`
+        : '';
+
+      main.innerHTML = `
+        <p style="margin-bottom:var(--ds-space-4)"><a href="explorar.html?tipo=${d ? 'disciplina' : 'extensao'}">${icon('arrowLeft', 'icon-sm')} ${d ? 'Disciplinas do campus' : 'Extensão universitária'}</a></p>
+        ${V.hero({
+          eyebrow: d ? `Disciplina do campus · ${esc(d.code)} · ${esc(d.period)}` : 'Projeto de extensão universitária',
+          title: esc(d ? d.name : x.name),
+          sub: esc(d ? `Trilhas criadas por professores, monitores e alunos para ${d.name}. Qualquer pessoa pode criar uma trilha aqui.` : x.about),
+          actions: `<div class="stats"><div class="stat"><span class="stat-label">Trilhas</span><span class="stat-value">${list.length}</span></div><span class="stat-div"></span><div class="stat"><span class="stat-label">Participantes</span><span class="stat-value">${participants}</span></div><span class="stat-div"></span>${d ? `<div class="stat"><span class="stat-label">Seu vínculo</span><span class="stat-value is-accent">${myCourse ? (myCourse.role === 'professor' ? 'Você leciona' : 'Aluno') : '—'}</span></div>` : `<div class="stat"><span class="stat-label">Suas aqui</span><span class="stat-value is-accent">${mine.length}</span></div>`}</div>
+            <a class="btn btn-primary" href="${createHref}">${icon('plus')}Criar trilha ${d ? 'nesta disciplina' : 'neste projeto'}</a>`,
+        })}
+        ${myCourse && myCourse.role === 'professor' ? `<div class="alert alert--info" style="margin-bottom:var(--ds-space-6)">${icon('grad')}<span><b>Você leciona esta disciplina.</b> As trilhas daqui (de outros autores) aparecem para você como <b>pré-visualização</b>: dá para testar, mas não entram em Cursando. Trilhas que você criar aqui ganham o selo de professor.</span></div>` : ''}
+        ${path}
+        <section class="section"><div class="section-head"><div><span class="eyebrow">${list.length} trilha${list.length === 1 ? '' : 's'}</span><h2>Trilhas ${d ? 'da disciplina' : 'do projeto'}</h2></div></div>
+          ${list.length ? `<div class="grid">${list.map((t, i) => trailCard(t, i, t.owner ? 'owned' : 'explore')).join('')}</div>`
+            : `<div class="empty"><h3>Nenhuma trilha ainda</h3><p>Seja a primeira pessoa a criar uma trilha ${d ? 'para esta disciplina' : 'para este projeto'}.</p><a class="btn btn-secondary" href="${createHref}">${icon('plus')}Criar trilha</a></div>`}
+          ${hiddenTurma ? `<p class="soft" style="margin-top:var(--ds-space-3);font-size:13px">${icon('lock', 'icon-sm')} ${hiddenTurma} trilha${hiddenTurma > 1 ? 's' : ''} de turma não aparece${hiddenTurma > 1 ? 'm' : ''} porque você não é da turma.</p>` : ''}
+        </section>`;
+      document.title = `${d ? d.name : x.name} · Vértice (protótipo)`;
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-front]'); if (!b) return;
+        state.frontRequests[b.dataset.front] = 'pendente'; V.save(); location.reload();
+      });
+      V.demoAction('Liderança aceita seu pedido de entrada', () => { Object.keys(state.frontRequests).forEach((k) => { if (state.frontRequests[k] === 'pendente') state.frontRequests[k] = 'aceito'; }); V.save(); location.reload(); },
+        () => Object.values(state.frontRequests).includes('pendente'));
+    }
+  </script>
+</body>
+</html>

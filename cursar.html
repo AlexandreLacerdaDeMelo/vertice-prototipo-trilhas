@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cursando · Vértice (protótipo)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <main id="main"></main>
+  <script src="assets/data.js"></script>
+  <script src="assets/catalogo.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    const V = VTX;
+    const { state, save, trailById, icon, esc, modal, toast, LABEL, $, md, DATA } = V;
+    V.shell();
+    const t = trailById(V.param('id'));
+    if (!t) { V.notFound(); throw new Error('trilha não encontrada'); }
+    const preview = !!t.owner || V.isTeacherOf(t); // dono ou professor da disciplina: só pré-visualiza
+    if (!state.enrollments[t.id] || (!preview && state.enrollments[t.id].preview)) {
+      if (preview) { state.enrollments[t.id] = { status: {}, attempts: {}, feedback: {}, preview: true }; save(); }
+      else { location.replace(`trilha.html?id=${t.id}`); throw new Error('sem matrícula'); }
+    }
+    const en = state.enrollments[t.id] || { status: {}, attempts: {}, feedback: {} };
+    en.feedback = en.feedback || {}; en.attempts = en.attempts || {}; en.peer = en.peer || {};
+    const draftKey = (s) => `${t.id}:${s.id}`;
+    const myReviews = () => state.peerQueue.filter((q) => q.trailId === t.id && en.status[q.stepId] === 'aprovado');
+    const questions = (s) => ((state.questions[t.id] = state.questions[t.id] || {})[s.id] = state.questions[t.id][s.id] || []);
+    state.submissions[t.id] = state.submissions[t.id] || {};
+    document.title = `${t.title} · ${preview ? 'Pré-visualização' : 'Cursando'} · Vértice (protótipo)`;
+    let open = Math.min(Number(V.param('step') ?? V.currentStepIndex(t)), Math.max(0, t.steps.length - 1));
+    let running = null; // step em correção por IA (simulada)
+    const STATE_ICON = { aprovado: 'check', aguardando: 'clock', 'ia-pendente': 'sparkles', reprovado: 'x', bloqueado: 'lock' };
+
+    function head() {
+      const p = V.progress(t), i = V.currentStepIndex(t), done = V.isDone(t);
+      return `<div class="run-head">
+        <div><span class="eyebrow">Trilhas / ${preview ? 'Pré-visualização' : 'Cursando'}${en.project ? ' · projeto vinculado' : ''}</span><h1>${esc(t.title)}</h1>
+          <p class="final">Projeto Final: <b>${esc(t.finalProject)}</b></p></div>
+        <div>${V.bar(p, true)}<p class="now">${!t.steps.length ? 'Sem steps ainda' : done ? '◆ Trilha concluída: Projeto Final aprovado' : `Agora: step ${i + 1} de ${t.steps.length} · ${esc(t.steps[i].title)}`}</p></div>
+      </div>`;
+    }
+
+    function stepList(states) {
+      return `<nav aria-label="Steps da trilha"><ol class="steps">${t.steps.map((s, i) => {
+        const st = states[i];
+        return `<li class="step-item is-${st} ${i === open ? 'is-open' : ''} ${s.final ? 'is-final' : ''}">
+          <button class="step-btn" type="button" data-step="${i}" ${st === 'bloqueado' ? 'disabled' : ''} ${i === open ? 'aria-current="step"' : ''}>
+            <span class="step-dot">${STATE_ICON[st] ? icon(STATE_ICON[st]) : i + 1}</span>
+            <span><span class="step-title">${esc(s.title)}</span><br><span class="step-state">${LABEL.state[st]}</span></span>
+          </button></li>`;
+      }).join('')}</ol></nav>`;
+    }
+
+    function form(s) {
+      let body = '';
+      if (s.delivery === 'quiz') {
+        if (!s.quiz.length) return `<div class="alert alert--warning">${icon('alert')}<span>Este quiz ainda não tem questões.</span></div>`;
+        body = s.quiz.map((q, qi) => `<fieldset class="quiz-q"><legend>${qi + 1}. ${esc(q.q)}</legend>${q.options.map((o, oi) => `<label class="quiz-opt"><input type="radio" name="q${qi}" value="${oi}" required>${esc(o)}</label>`).join('')}</fieldset>`).join('');
+      } else if (s.delivery === 'arquivo') {
+        body = `<div class="field"><label for="f">Arquivo da entrega</label><input id="f" class="input" type="file" required><span class="hint">Documentos e imagens. Vídeo só por link.</span></div>`;
+      } else if (s.delivery === 'link') {
+        body = `<div class="field"><label for="f">Link da entrega</label><input id="f" class="input" type="url" placeholder="https://" required data-draft value="${esc(state.drafts[draftKey(s)] || '')}"><span class="hint">Repositório, aplicação publicada ou vídeo no YouTube.</span></div>`;
+      } else {
+        body = `<div class="field"><label for="f">Sua resposta</label><textarea id="f" class="textarea" required minlength="10" placeholder="Escreva aqui" data-draft>${esc(state.drafts[draftKey(s)] || '')}</textarea><span class="hint" data-draft-state>${state.drafts[draftKey(s)] ? `${icon('check', 'icon-sm')} Rascunho recuperado` : 'O rascunho é salvo enquanto você escreve.'}</span></div>`;
+      }
+      const grading = s.grading === 'quiz' ? 'Correção imediata pelo gabarito.'
+        : s.grading === 'ia' ? `Correção por IA com a chave ${s.iaPayer === 'participante' ? '<b>sua</b>' : 'do <b>dono da trilha</b>'}. Se ela ficar pendente, você pode seguir.`
+        : s.grading === 'pares' ? `Revisão entre pares: ${s.peers || 2} colegas que já passaram deste step revisam a sua entrega. O próximo step abre quando a maioria aprovar.`
+        : `Correção manual por ${esc(t.author.name)}. O próximo step abre quando for aprovado.`;
+      return `<form class="stack" data-submit novalidate>
+        ${s.deliveryInstructions ? `<div class="feedback"><span class="eyebrow">Instruções da entrega</span>${esc(s.deliveryInstructions)}</div>` : ''}
+        ${s.criteria && s.delivery !== 'quiz' ? `<details class="card"><summary style="padding:10px 14px;cursor:pointer;font-weight:600;font-size:13px">${icon('target', 'icon-sm')} Critérios de aprovação</summary><div style="padding:0 14px 12px">${md(s.criteria)}</div></details>` : ''}
+        ${body}<p class="soft" style="font-size:12px">${icon('info', 'icon-sm')} ${grading}</p><div class="row" style="justify-content:flex-end"><button class="btn btn-primary" type="submit">${icon('upload')}Enviar entrega</button></div></form>`;
+    }
+
+    function deliveryArea(s, st, i) {
+      const sub = state.submissions[t.id][s.id];
+      const fb = en.feedback[s.id];
+      const tries = en.attempts[s.id] || 0;
+      const subLine = sub ? `<p class="soft" style="font-size:12px">Sua entrega: ${esc(sub)} · tentativa ${tries}</p>` : (tries ? `<p class="soft" style="font-size:12px">Tentativas: ${tries}</p>` : '');
+      if (running === s.id) return `<div class="alert alert--info"><span class="spinner"></span><span>A IA está corrigindo sua entrega…</span></div>${subLine}`;
+      switch (st) {
+        case 'aprovado':
+          return `<div class="alert alert--success">${icon('check')}<span><b>Step aprovado.</b> ${s.final ? 'Você concluiu a trilha.' : 'O próximo step está liberado.'}</span></div>${fb ? `<div class="feedback"><span class="eyebrow">Retorno</span>${esc(fb)}${s.grading === 'manual' ? `<br><span class="soft" style="font-size:12px">${icon('mail', 'icon-sm')} Também enviado em Mensagens.</span>` : ''}</div>` : ''}${subLine}
+            ${!s.final && i + 1 < t.steps.length ? `<div class="row" style="justify-content:flex-end"><button class="btn btn-secondary" type="button" data-step="${i + 1}">Ir para o próximo step ${icon('arrowRight')}</button></div>` : ''}`;
+        case 'aguardando':
+          if (s.grading === 'pares') { const p = en.peer[s.id] || { need: s.peers || 2, got: 0 };
+            return `<div class="alert alert--warning">${icon('users')}<span><b>Em revisão por colegas</b> · ${p.got} de ${p.need} revisões. O próximo step abre quando a maioria aprovar.</span></div>${subLine}`; }
+          return `<div class="alert alert--warning">${icon('clock')}<span><b>Aguardando correção</b> de ${esc(t.author.name)}. O próximo step abre quando a entrega for aprovada.</span></div>${subLine}
+            ${preview && t.owner ? `<div class="card card-pad stack" style="border-style:dashed"><span class="eyebrow">Pré-visualização</span><span>Sua entrega entrou na sua própria fila de correção.</span><div><a class="btn btn-secondary btn-sm" href="supervisao.html?id=${t.id}&tab=correcoes">Corrigir na Supervisão ${icon('arrowRight', 'icon-sm')}</a></div></div>` : ''}`;
+        case 'ia-pendente':
+          return `<div class="alert alert--info">${icon('sparkles')}<span><b>Correção por IA pendente.</b> ${!state.aiKey && s.iaPayer === 'participante' ? 'Você não tem chave de IA cadastrada (ou ela está sem crédito). A correção aguarda e <b>não trava</b> o próximo step.' : 'Está na fila. Você já pode seguir para o próximo step.'}</span></div>${subLine}
+            ${i + 1 < t.steps.length ? `<div class="row" style="justify-content:flex-end"><button class="btn btn-secondary" type="button" data-step="${i + 1}">Seguir para o próximo ${icon('arrowRight')}</button></div>` : ''}`;
+        case 'reprovado':
+          return `<div class="alert alert--error">${icon('x')}<span><b>Não aprovado ainda.</b> Refaça e envie de novo: não há limite de tentativas.</span></div>${fb ? `<div class="feedback"><span class="eyebrow">Retorno</span>${esc(fb)}</div>` : ''}${subLine}<hr class="divider">${form(s)}`;
+        case 'atual':
+          return form(s);
+        default:
+          return `<div class="alert alert--info">${icon('lock')}<span>Conclua o step anterior para liberar este.</span></div>`;
+      }
+    }
+
+    function render() {
+      if (!t.steps.length) {
+        document.getElementById('main').innerHTML = `${head()}<div class="empty"><h3>Esta trilha ainda não tem steps</h3>${preview ? `<p><a href="editor.html?id=${t.id}">Abrir o editor</a></p>` : ''}</div>`;
+        return;
+      }
+      const states = V.stepStates(t);
+      if (states[open] === 'bloqueado') open = V.currentStepIndex(t);
+      const s = t.steps[open], st = states[open];
+      document.getElementById('main').innerHTML = `
+        ${head()}
+        ${preview ? `<div class="preview-banner"><span>${icon('eye', 'icon-sm')} <b>Pré-visualização${t.owner ? '' : ' como professor da disciplina'}:</b> ${t.owner ? 'você vê a trilha como um participante. Entregas manuais vão para a sua fila de correção.' : 'você pode testar tudo, mas não conta como participante nem aparece em Cursando.'}</span><span class="row"><button class="btn btn-ghost btn-sm" type="button" data-resetprev>Reiniciar pré-visualização</button>${t.owner ? `<a class="btn btn-secondary btn-sm" href="editor.html?id=${t.id}&step=${open}">${icon('edit', 'icon-sm')} Editar este step</a>` : ''}</span></div>` : ''}
+        ${!preview && myReviews().length ? `<div class="alert alert--info" style="margin-bottom:var(--ds-space-4)">${icon('users')}<span><b>${myReviews().length} colega${myReviews().length > 1 ? 's' : ''} aguardam sua revisão</b> em steps que você já concluiu. Revisar ajuda a turma a avançar. <button class="link-btn" type="button" data-reviews>Revisar agora</button></span></div>` : ''}
+        ${en.project ? `<div class="alert alert--success" style="margin-bottom:var(--ds-space-4)">${icon('briefcase')}<span>Projeto <b>“${esc(t.finalProject.split(',')[0])}”</b> em Tarefas e Projetos: cada step é uma meta e o progresso atualiza sozinho. <a href="projeto.html?id=${t.id}">Ver projeto</a></span></div>` : ''}
+        <div class="run">
+          <aside class="card card-pad" style="padding:var(--ds-space-4)"><span class="eyebrow" style="display:block;margin-bottom:8px">Steps</span>${stepList(states)}
+            <hr class="divider"><a href="trilha.html?id=${t.id}" style="font-size:13px">Ver plano completo</a>
+            ${preview || V.isDone(t) ? '' : `<hr class="divider"><div class="stack" style="gap:6px"><span class="eyebrow">${icon('bell', 'icon-sm')} Ritmo</span>
+              <label class="soft" style="font-size:12px" for="goal">Meta semanal</label><select id="goal" class="select" data-goal>${[1, 2, 3].map((n) => `<option value="${n}" ${(en.goal || 1) === n ? 'selected' : ''}>${n} step${n > 1 ? 's' : ''} por semana</option>`).join('')}</select>
+              <span class="soft" style="font-size:12px">Último avanço: ${en.idle ? `há ${en.idle} dia${en.idle > 1 ? 's' : ''}` : 'hoje'}. ${en.idle >= 5 ? 'Te lembramos em Mensagens se passar de 7 dias.' : 'Você está no ritmo.'}</span></div>`}</aside>
+          <article class="card card-pad stack" style="gap:var(--ds-space-5)" aria-labelledby="step-title">
+            <header class="stack" style="gap:8px">
+              <span class="eyebrow">${s.final ? '◆ Projeto Final' : `Step ${open + 1} de ${t.steps.length}`}</span>
+              <h2 id="step-title" tabindex="-1">${esc(s.title)}</h2>
+              ${s.summary ? `<p class="soft" style="font-size:15px">${esc(s.summary)}</p>` : ''}
+              <div class="row" style="justify-content:space-between"><div class="badges"><span class="badge">Entrega: ${LABEL.delivery[s.delivery]}</span><span class="badge ${s.grading === 'ia' ? 'badge--info' : ''}">${LABEL.grading[s.grading]}</span></div>
+                ${st === 'aprovado' || preview ? '' : (() => { const task = state.tasks.find((x) => x.trailId === t.id && x.stepId === s.id); return task ? `<span class="badge badge--success">${icon('calendar')}Em Tarefas · ${esc(task.due)}</span>` : `<button class="btn btn-ghost btn-sm" type="button" data-task>${icon('calendar', 'icon-sm')} Pôr prazo em Tarefas</button>`; })()}</div>
+            </header>
+            ${s.doc.trim() ? `<section aria-label="Documentação" class="doc-box">${md(s.doc)}</section>` : ''}
+            ${s.materials.length ? `<section aria-labelledby="h-mat"><h3 id="h-mat" style="margin-bottom:10px">Materiais · ${s.materials.length}</h3><div class="stack">${s.materials.map(V.materialView).join('')}</div></section>` : ''}
+            <section aria-labelledby="h-ent"><h3 id="h-ent" style="margin-bottom:10px">Entrega</h3>${deliveryArea(s, st, open)}</section>
+            ${questionsBox(s)}
+          </article>
+        </div>`;
+      V.refreshDemo();
+    }
+
+    // ---- Dúvidas do step ----
+    function questionsBox(s) {
+      const qs = questions(s);
+      return `<section aria-labelledby="h-q" class="stack" style="gap:10px"><h3 id="h-q">${icon('chat', 'icon-sm')} Dúvidas deste step · ${qs.length}</h3>
+        ${qs.map((q) => `<div class="card card-pad stack" style="gap:6px"><span class="eyebrow">${esc(q.who)} · ${esc(q.when)}</span><span>${V.md(q.text)}</span>
+          ${q.answers.map((a) => `<div class="feedback"><span class="eyebrow">${esc(a.who)}${a.owner ? ' · autor da trilha' : ''} · ${esc(a.when)}</span>${V.md(a.text)}</div>`).join('') || '<span class="soft" style="font-size:12px">Ainda sem resposta.</span>'}</div>`).join('')}
+        <form class="row" data-ask style="align-items:flex-end"><div class="field" style="flex:1"><label for="qtext" class="sr-only">Sua dúvida</label><input id="qtext" class="input" placeholder="Pergunte ao autor e aos colegas"></div><button class="btn btn-ghost" type="submit">${icon('send')}Perguntar</button></form></section>`;
+    }
+
+    // ---- Revisão entre pares (você revisa colegas) ----
+    function openReviews() {
+      const list = myReviews(); if (!list.length) return;
+      const q = list[0], s = t.steps.find((x) => x.id === q.stepId);
+      modal(`<span class="eyebrow">Revisão entre pares · ${list.length} na fila</span><h2>${esc(s.title)}</h2>
+        <p class="soft">Entrega de <b>${esc(q.who)}</b> · ${esc(q.when)}</p>
+        <div class="feedback" style="margin:10px 0">${esc(q.content)}</div>
+        ${s.criteria ? `<details class="card" open><summary style="padding:10px 14px;cursor:pointer;font-weight:600;font-size:13px">Critérios do autor</summary><div style="padding:0 14px 12px">${md(s.criteria)}</div></details>` : ''}
+        <div class="field" style="margin-top:10px"><label for="pr">Seu comentário</label><textarea id="pr" class="textarea" placeholder="O que ficou bom e o que pode melhorar"></textarea><span class="hint">Seja específico e gentil. O autor da trilha pode ver as revisões.</span></div>
+        <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Depois</button><button class="btn btn-secondary" type="button" data-pv="ajustes">Pedir ajustes</button><button class="btn btn-primary" type="button" data-pv="ok">${icon('check')}Aprovar</button></div>`,
+        (m, close) => m.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-pv]'); if (!b) return;
+          if ($('#pr', m).value.trim().length < 10) return toast('Escreva um comentário de pelo menos uma frase.', 'alert');
+          state.peerQueue = state.peerQueue.filter((x) => x.id !== q.id); state.peerDone += 1; save(); close(); render();
+          toast(b.dataset.pv === 'ok' ? `Revisão enviada: você aprovou ${esc(q.who)}.` : `Revisão enviada: ${esc(q.who)} vai ajustar.`, 'users');
+          if (myReviews().length) setTimeout(openReviews, 300);
+        }));
+    }
+
+    // ---- Envio da entrega ----
+    function submit(formEl) {
+      const s = t.steps[open];
+      let summary = '';
+      if (s.delivery === 'quiz') {
+        const answers = s.quiz.map((q, qi) => formEl.querySelector(`input[name=q${qi}]:checked`));
+        if (answers.some((a) => !a)) return toast('Responda todas as questões.', 'alert');
+        const right = s.quiz.filter((q, qi) => Number(answers[qi].value) === q.answer).length;
+        summary = `quiz · ${right}/${s.quiz.length} acertos`;
+        return finish(s, summary, () => {
+          if (right === s.quiz.length) { en.status[s.id] = 'aprovado'; en.feedback[s.id] = `Você acertou ${right} de ${s.quiz.length}. Corrigido pelo gabarito.`; }
+          else { en.status[s.id] = 'reprovado'; en.feedback[s.id] = `Você acertou ${right} de ${s.quiz.length}. Revise os materiais e tente de novo.`; }
+        });
+      }
+      const f = formEl.querySelector('#f');
+      if (s.delivery === 'arquivo') { if (!f.files.length) return toast('Escolha um arquivo.', 'alert'); if (f.files[0].type.startsWith('video/')) return toast('Vídeo não pode ser enviado: entregue por link.', 'alert'); summary = `${f.files[0].name} · ${V.fmtSize(f.files[0].size)}`; }
+      else if (s.delivery === 'link') { if (!V.isUrl(f.value)) return toast('Informe um link começando com https://', 'alert'); summary = f.value.trim(); }
+      else { if (f.value.trim().length < 10) return toast('Escreva pelo menos uma frase.', 'alert'); summary = `texto · ${f.value.trim().split(/\s+/).length} palavras`; }
+      const text = s.delivery === 'texto' ? f.value.trim() : '';
+      finish(s, summary, () => {
+        delete en.feedback[s.id];
+        delete state.drafts[draftKey(s)];
+        if (s.grading === 'pares') { en.status[s.id] = 'aguardando'; en.peer[s.id] = { need: s.peers || 2, got: 0 }; }
+        else if (s.grading === 'manual') {
+          en.status[s.id] = 'aguardando';
+          if (preview && t.owner) state.corrections.unshift({ id: V.uid('k'), trailId: t.id, stepId: s.id, who: `${DATA.me.name} (pré-visualização)`, when: 'agora', kind: s.delivery, content: text || summary, attempt: en.attempts[s.id], preview: true });
+        } else if (s.grading === 'ia') {
+          en.status[s.id] = 'ia-pendente';
+          if (state.aiKey || s.iaPayer === 'criador') runAI(s);
+        }
+      });
+    }
+
+    function finish(s, summary, apply) {
+      const go = () => {
+        en.attempts[s.id] = (en.attempts[s.id] || 0) + 1;
+        state.submissions[t.id][s.id] = summary;
+        apply(); save(); render(); V.refreshDemo();
+        const st = en.status[s.id];
+        if (st === 'aprovado') celebrate(s);
+        else if (st === 'aguardando') toast(s.grading === 'pares' ? 'Entrega enviada para a revisão de colegas.' : 'Entrega enviada. Aguardando correção.', s.grading === 'pares' ? 'users' : 'clock');
+        else if (st === 'reprovado') toast('Ainda não foi desta vez. Pode refazer.', 'x');
+        else if (st === 'ia-pendente' && running !== s.id) toast('Entrega enviada. A correção por IA aguarda e você pode seguir.', 'sparkles');
+      };
+      if (state.privacyAck[t.id] || preview) return go();
+      // RNF-007: aviso de supervisão antes do primeiro envio
+      modal(`
+        <span class="eyebrow">${icon('shield', 'icon-sm')} Antes do seu primeiro envio</span>
+        <h2>O dono desta trilha acompanha seu avanço</h2>
+        <p>${esc(t.author.name)} verá, nesta trilha: <b>seu step atual, progresso, entregas, tentativas, reprovações e último acesso</b>. Nenhum outro dado pessoal além do seu nome.</p>
+        <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Agora não</button><button class="btn btn-primary" type="button" data-ok>Entendi, enviar</button></div>`,
+        (m, close) => $('[data-ok]', m).addEventListener('click', () => { state.privacyAck[t.id] = true; close(); go(); }));
+    }
+
+    function runAI(s) {
+      running = s.id;
+      setTimeout(() => {
+        running = null;
+        en.status[s.id] = 'aprovado';
+        en.feedback[s.id] = `Correção por IA${s.criteria ? ' com os critérios do step' : ''}: a entrega cobre o que foi pedido. Ponto forte: organização clara. Para melhorar: trate os casos de erro com mensagens mais específicas.`;
+        save(); render(); celebrate(s);
+      }, 1800);
+    }
+
+    function celebrate(s) {
+      if (s.final && V.isDone(t)) {
+        modal(`<div style="text-align:center"><div class="cover cover--${esc(t.cover)}" style="border-radius:var(--ds-radius);justify-content:center;aspect-ratio:16/6;margin-bottom:16px"><span class="cover-glyph">◆</span></div>
+          <span class="eyebrow">Trilha concluída</span><h2>Projeto Final aprovado</h2><p class="soft">${esc(t.finalProject)}</p>
+          <div class="modal-actions" style="justify-content:center"><a class="btn btn-primary" href="index.html">Voltar às Minhas Trilhas</a></div></div>`);
+      } else toast(`“${esc(s.title)}” aprovado.`, 'check');
+    }
+
+    // ---- Eventos ----
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-step]');
+      if (b && !b.disabled) { open = Number(b.dataset.step); render(); document.getElementById('step-title').focus({ preventScroll: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      if (e.target.closest('[data-reviews]')) openReviews();
+      if (e.target.closest('[data-task]')) {
+        const s = t.steps[open];
+        modal(`<span class="eyebrow">${icon('calendar', 'icon-sm')} Tarefas e Projetos</span><h2>Prazo para “${esc(s.title)}”</h2>
+          <div class="field"><label for="due">Entregar até</label><input id="due" class="input" type="date"></div>
+          <p class="soft" style="font-size:12px">Vira uma tarefa com link para este step. Quando o step for aprovado, a tarefa fecha sozinha.</p>
+          <div class="modal-actions"><button class="btn btn-ghost" data-close type="button">Cancelar</button><button class="btn btn-primary" type="button" data-ok>Criar tarefa</button></div>`,
+          (m, close) => $('[data-ok]', m).addEventListener('click', () => {
+            const v = $('#due', m).value; if (!v) return toast('Escolha uma data.', 'alert');
+            state.tasks.push({ trailId: t.id, stepId: s.id, due: v.split('-').reverse().slice(0, 2).join('/') }); save(); close(); render();
+            toast('Tarefa criada em Tarefas e Projetos.', 'calendar');
+          }));
+      }
+      if (e.target.closest('[data-resetprev]')) {
+        state.enrollments[t.id] = { status: {}, attempts: {}, feedback: {}, preview: true };
+        state.corrections = state.corrections.filter((c) => !(c.trailId === t.id && c.preview));
+        delete state.submissions[t.id]; save(); location.href = `cursar.html?id=${t.id}`;
+      }
+    });
+    document.addEventListener('submit', (e) => {
+      if (e.target.matches('[data-submit]')) { e.preventDefault(); submit(e.target); }
+      if (e.target.matches('[data-ask]')) {
+        e.preventDefault(); const v = $('#qtext').value.trim(); if (v.length < 5) return toast('Escreva a sua dúvida.', 'alert');
+        questions(t.steps[open]).push({ id: V.uid('q'), who: DATA.me.name, when: 'agora', text: v, answers: [], mine: true }); save(); render();
+        toast('Dúvida publicada. O autor e os colegas são avisados.', 'chat');
+      }
+    });
+    document.addEventListener('input', (e) => {
+      if (e.target.matches('[data-draft]')) { state.drafts[draftKey(t.steps[open])] = e.target.value; save(); const h = $('[data-draft-state]'); if (h) h.innerHTML = `${icon('check', 'icon-sm')} Rascunho salvo`; }
+    });
+    document.addEventListener('change', (e) => { if (e.target.matches('[data-goal]')) { en.goal = Number(e.target.value); save(); toast(`Meta: ${en.goal} step${en.goal > 1 ? 's' : ''} por semana.`, 'bell'); } });
+
+    // ---- Simulações (Painel da demo) ----
+    const cur = () => t.steps[open];
+    const decide = (v) => { const s = cur(); en.status[s.id] = v; en.feedback[s.id] = v === 'aprovado' ? 'Ótimo trabalho, entrega completa e bem organizada.' : 'Faltou o item principal do enunciado. Releia o step e reenvie.'; save(); render(); v === 'aprovado' ? celebrate(s) : toast('Entrega reprovada pelo dono. Refaça quando quiser.', 'x'); };
+    const waitingOwner = () => !(preview && t.owner) && en.status[cur().id] === 'aguardando' && cur().grading !== 'pares';
+    V.demoAction('Dono aprova a entrega deste step', () => decide('aprovado'), waitingOwner);
+    V.demoAction('Dono reprova a entrega deste step', () => decide('reprovado'), waitingOwner);
+    V.demoAction('Um colega revisa a entrega', () => {
+      const s = cur(), p = en.peer[s.id] = en.peer[s.id] || { need: s.peers || 2, got: 0 };
+      p.got += 1;
+      if (p.got >= p.need) { en.status[s.id] = 'aprovado'; en.feedback[s.id] = `Aprovado por ${p.need} colegas. “Explicação clara e direta.” “Faltou só citar como você testou.”`; save(); render(); celebrate(s); }
+      else { save(); render(); toast(`Revisão ${p.got} de ${p.need} recebida.`, 'users'); }
+    }, () => en.status[cur().id] === 'aguardando' && cur().grading === 'pares');
+    V.demoAction('Cadastrar chave de IA e corrigir agora', () => { state.aiKey = true; save(); const box = document.querySelector('[data-ai]'); if (box) box.checked = true; runAI(cur()); render(); }, () => en.status[cur().id] === 'ia-pendente' && running !== cur().id);
+    V.demoAction('O autor responde à sua dúvida', () => {
+      const q = questions(cur()).find((x) => !x.answers.length); if (!q) return;
+      q.answers.push({ who: t.author.name, owner: true, when: 'agora', text: 'Boa pergunta! Veja o segundo material do step: ele cobre exatamente isso.' }); save(); render(); toast('O autor respondeu.', 'chat');
+    }, () => questions(cur()).some((x) => !x.answers.length));
+    document.addEventListener('vtx:change', render);
+    render();
+    if (V.param('novo')) toast('Trilha iniciada. Bom estudo!', 'play');
+  </script>
+</body>
+</html>
