@@ -8,12 +8,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/caminho.css">
 </head>
 <body>
   <main id="main"></main>
   <script src="assets/data.js"></script>
   <script src="assets/catalogo.js"></script>
   <script src="assets/app.js"></script>
+  <script src="assets/caminho.js"></script>
   <script>
     const V = VTX;
     const { state, save, icon, esc, toast, modal, $, $$, LABEL, md, uid, DATA } = V;
@@ -155,6 +157,7 @@
           <div class="stack">
             <div class="field"><label for="s-title">Título do step</label><input id="s-title" class="input" data-f="title" value="${esc(s.title)}" placeholder="Ex.: Primeira API com rotas REST" style="font-family:var(--ds-font-serif);font-size:18px"></div>
             <div class="field"><label for="s-sum">Resumo</label><input id="s-sum" class="input" data-f="summary" value="${esc(s.summary)}" placeholder="Uma frase sobre o que se entrega neste step"></div>
+            ${V.caminho.iconPicker(s)}
           </div>
         </section>
 
@@ -224,6 +227,8 @@
             <div class="field"><label for="c-area">Área</label><input id="c-area" class="input" data-c="area" value="${esc(t.area || '')}"></div>
             <div class="field"><label for="c-level">Nível prévio</label><select id="c-level" class="select" data-c="level">${['iniciante', 'intermediário', 'avançado'].map((l) => `<option ${t.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
           </div></section>
+        <section class="card ed-section"><div class="ed-section-head"><div><span class="eyebrow">Opcional</span><h2>Aparência gamificada</h2></div></div>
+          <p class="soft" style="font-size:13px;margin-bottom:14px">Como a trilha aparece no modo Gamificada. O ícone de cada step fica em “steps e conteúdo”.</p><div data-look></div></section>
         <section class="card ed-section"><div class="ed-section-head"><div><span class="eyebrow">Acesso</span><h2>Contexto e visibilidade</h2></div></div>
           <div class="choices">
             <label class="choice"><input type="radio" name="kind" value="disciplina" ${t.kind === 'disciplina' ? 'checked' : ''}><b>${icon('book', 'icon-sm')} Disciplina do campus</b><span>Na coleção da disciplina.</span></label>
@@ -279,6 +284,8 @@
         </div>
         ${tab === 'steps' ? `<div class="editor">${stepList()}${stepPanel()}</div>` : configTab()}`;
       bindDrop();
+      const lookBox = $('[data-look]');
+      if (lookBox) V.caminho.mountLook(lookBox, () => t, (look) => { t.look = look; touch(); });
     }
 
     // ---------- Materiais (modal de criação/edição) ----------
@@ -401,6 +408,7 @@
       if (tab === 'steps' && s) {
         if (el.name === 'delivery') { s.delivery = el.value; if (s.delivery === 'quiz') { s.grading = 'quiz'; if (!s.quiz.length) s.quiz.push({ q: '', options: ['', ''], answer: 0 }); } else if (s.grading === 'quiz') s.grading = 'manual'; touch(); render(); }
         if (el.name === 'grading') { s.grading = el.value; touch(); render(); }
+        if (el.name === 'stepicon') { if (el.value) s.icon = el.value; else delete s.icon; touch(); }
         if (el.name === 'iaPayer') { s.iaPayer = el.value; touch(); }
         if (el.dataset.peers !== undefined) { s.peers = Number(el.value); touch(); }
         if (el.dataset.ans) { const [qi, oi] = el.dataset.ans.split(':').map(Number); s.quiz[qi].answer = oi; touch(); render(); }

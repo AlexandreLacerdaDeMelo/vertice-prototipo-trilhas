@@ -8,12 +8,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/caminho.css">
 </head>
 <body>
   <main id="main"></main>
   <script src="assets/data.js"></script>
   <script src="assets/catalogo.js"></script>
   <script src="assets/app.js"></script>
+  <script src="assets/caminho.js"></script>
   <script>
     const V = VTX;
     const { state, save, icon, esc, toast, $, $$, DATA } = V;
@@ -61,6 +63,8 @@
             <div class="field"><label for="format">Formato de entrega</label><input id="format" name="format" class="input" placeholder="Ex.: repositório + link publicado"></div>
             <div class="field"><label for="duration">Escopo e duração</label><input id="duration" name="duration" class="input" placeholder="Ex.: 6 semanas, 4 a 6 steps"></div>
           </div></details>
+        <details class="card"><summary style="padding:14px;cursor:pointer;font-weight:600">${icon('route', 'icon-sm')} Aparência gamificada <span class="soft" style="font-weight:400">· opcional, dá para mudar depois no editor</span></summary>
+          <div style="padding:0 14px 14px" data-look></div></details>
         <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Visibilidade</legend>
           <div class="choices">
             <label class="choice"><input type="radio" name="visibility" value="publica" checked><b>${icon('globe', 'icon-sm')} Pública</b><span>Aparece na busca do catálogo.</span></label>
@@ -78,6 +82,7 @@
       </form>`;
 
     const form = $('form');
+    const refreshLook = V.caminho.mountLook($('[data-look]'), () => ({ cover: d.cover, coverImg: d.coverImg, look: d.look, steps: [] }), (look) => { d.look = look; });
     const glyph = () => (d.title.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2) || 'Aa');
     function sync() {
       const fd = new FormData(form);
@@ -104,6 +109,7 @@
       $('[data-exthint]').textContent = ext ? `${ext.tagline} A trilha aparece na coleção do projeto.` : '';
       const th = (d.theme || '').trim();
       $('[data-themehint]').textContent = !th ? 'Se o tema ainda não existir, ele é criado com a trilha.' : THEMES.some((x) => x.toLowerCase() === th.toLowerCase()) ? `Tema existente: a trilha entra junto com as outras de "${th}".` : `Novo tema "${th}" será criado com esta trilha.`;
+      refreshLook();
     }
     form.addEventListener('input', sync); form.addEventListener('change', sync); sync();
     $('[data-coverfile]').addEventListener('change', async (e) => {
@@ -113,6 +119,7 @@
       d.coverImg = r.dataUrl;
       $$('input[name=cover]').forEach((x) => { x.checked = false; });
       const lab = e.target.closest('label'); lab.style.backgroundImage = `url('${r.dataUrl}')`; lab.style.backgroundSize = 'cover'; lab.style.color = 'transparent';
+      refreshLook();
       toast('Imagem de capa carregada.', 'image');
     });
     form.addEventListener('submit', (e) => {
@@ -123,7 +130,7 @@
       const c = V.course(d.courseId);
       const id = 'nova-' + Date.now().toString(36);
       state.ownTrails.push({
-        id, title: d.title.trim(), glyph: glyph(), cover: d.cover, coverImg: d.coverImg || undefined, area: 'Geral', kind: d.context,
+        id, title: d.title.trim(), glyph: glyph(), cover: d.cover, coverImg: d.coverImg || undefined, look: d.look, area: 'Geral', kind: d.context,
         courseId: d.context === 'disciplina' && c ? c.id : undefined, disciplineId: d.context === 'disciplina' ? d.disciplineId : undefined,
         extensionId: d.context === 'extensao' ? d.extensionId : undefined, theme: d.context === 'livre' ? d.theme.trim() : undefined,
         visibility: d.visibility, status: 'rascunho', copilot: d.copilot,

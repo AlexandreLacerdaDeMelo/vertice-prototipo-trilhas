@@ -105,6 +105,8 @@
     V.demoAction('Coordenação valida as horas enviadas', () => { Object.keys(state.hours).forEach((k) => { if (state.hours[k] === 'em-validacao') state.hours[k] = 'validada'; }); save(); render(); toast('Horas validadas.', 'check'); },
       () => Object.values(state.hours).includes('em-validacao'));
     render();
+    // Vindo do prêmio da trilha gamificada: abre o certificado direto
+    if (V.param('cert') && V.certificates().some((c) => c.t.id === V.param('cert'))) certModal(V.param('cert'));
   </script>
 </body>
 </html>

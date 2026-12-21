@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/caminho.css">
   <style>
     .detail { display: grid; grid-template-columns: 1fr 340px; gap: var(--ds-space-5); align-items: start; }
     @media (max-width: 980px) { .detail { grid-template-columns: 1fr; } }
@@ -25,6 +26,7 @@
   <script src="assets/data.js"></script>
   <script src="assets/catalogo.js"></script>
   <script src="assets/app.js"></script>
+  <script src="assets/caminho.js"></script>
   <script>
     const { state, save, trailById, course, hasAccess, badges, cover, bar, hero, shell, icon, esc, modal, toast, LABEL, progress, $ } = VTX;
     shell();
@@ -124,8 +126,9 @@
               <p style="font-size:16px">${esc(t.finalProject)}</p>
             </section>
             <section class="card card-pad" aria-labelledby="h-plan">
-              <div class="section-head" style="margin-bottom:4px"><div><span class="eyebrow">${t.steps.length} steps · ${esc(t.duration)}</span><h2 id="h-plan">Plano da trilha</h2></div></div>
-              ${t.steps.map((s, i) => `
+              <div class="section-head" style="margin-bottom:4px"><div><span class="eyebrow">${t.steps.length} steps · ${esc(t.duration)}</span><h2 id="h-plan">Plano da trilha</h2></div>${VTX.caminho.toggle()}</div>
+              <div class="so-game">${t.steps.length ? VTX.caminho.xpHead(t, !en) : ''}${VTX.caminho.map(t, { previa: !en })}</div>
+              <div class="so-normal">${t.steps.map((s, i) => `
                 <div class="plan-step ${s.final ? 'final' : ''}">
                   <span class="plan-num">${s.final ? '◆' : i + 1}</span>
                   <div class="stack" style="gap:6px">
@@ -138,7 +141,7 @@
                       ${s.materials.length ? `<span class="badge">${s.materials.length} materia${s.materials.length > 1 ? 'is' : 'l'}</span>` : ''}
                     </div>
                   </div>
-                </div>`).join('')}
+                </div>`).join('')}</div>
             </section>
           </div>
           <aside class="stack" style="gap:var(--ds-space-4)">
@@ -164,6 +167,11 @@
     render();
 
     document.addEventListener('click', (e) => {
+      const no = e.target.closest('[data-no]');
+      if (no) VTX.caminho.card(t, Number(no.dataset.no), {
+        previa: VTX.realEnrollment(t) ? '' : t.owner || VTX.isTeacherOf(t) ? 'Esta é uma prévia do caminho. Use Pré-visualizar para testar os steps.' : 'Esta é uma prévia do caminho. Os steps abrem depois que você iniciar a trilha.',
+        onOpen: (i) => { location.href = `cursar.html?id=${t.id}&step=${i}`; },
+      });
       if (e.target.closest('[data-ask]')) {
         (state.requests[t.id] = state.requests[t.id] || []).push({ id: VTX.uid('r'), name: VTX.DATA.me.name, when: 'agora' });
         save(); render(); toast('Pedido de acesso enviado ao dono da trilha.', 'send');

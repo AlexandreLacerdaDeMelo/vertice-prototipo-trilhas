@@ -1,0 +1,215 @@
+/* Modo "Trilha gamificada". Estados usam os tokens; os temas derivam das seis capas de app.css. */
+
+/* ---- Alternador e visibilidade por modo ------------------------------------ */
+:root:not([data-modo='gamificada']) .so-game,
+:root[data-modo='gamificada'] .so-normal { display: none !important; }
+.modo { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--ds-divider); border-radius: 8px; background: var(--ds-surface); }
+.modo button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 6px;
+  background: none; color: var(--ds-text-soft); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.modo button:hover { color: var(--ds-text); }
+.modo button[aria-pressed='true'] { background: var(--ds-selected-bg); color: var(--ds-selected-fg); box-shadow: inset 0 0 0 1px var(--ds-secondary-border); }
+.modo-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: var(--ds-space-4); }
+.modo-bar .btn { margin-right: auto; }
+
+/* ---- Cursar no modo gamificado --------------------------------------------- */
+.run-main { min-width: 0; }
+:root[data-modo='gamificada'] [data-vista='mapa'] .run-step,
+:root[data-modo='gamificada'] [data-vista='mapa'] .modo-back,
+:root[data-modo='gamificada'] [data-vista='step'] .run-map { display: none; }
+:root[data-modo='gamificada'] .run { grid-template-columns: minmax(0, 1fr) 260px; }
+:root[data-modo='gamificada'] .run > aside { order: 2; }
+:root[data-modo='gamificada'] .run--solo { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 980px) { :root[data-modo='gamificada'] .run { grid-template-columns: minmax(0, 1fr); } }
+
+.cam-xp { display: flex; align-items: center; gap: 12px; margin: 0; font-family: var(--ds-font-mono); font-size: 13px; }
+.cam-xp-val { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--ds-action-bg); color: var(--ds-action-fg); font-weight: 500; }
+.section-head + .so-game .cam-xp { margin-top: 12px; }
+.run-head .cam-xp { margin-top: 8px; color: var(--ds-nav-fg); }
+
+/* ---- Temas do caminho --------------------------------------------------------
+   bg/fg/edge: nó. s1/s2: céu. h1/h2: colinas (longe/perto). it1-3: enfeites. on: estrada percorrida. */
+.cam--petroleo { --cam-bg: #10282b; --cam-fg: #d4ee87; --cam-edge: #10282b; --on: #1c6c73; --s1: #a9dbe0; --s2: #f8f0d2; --h1: #9fd0c4; --h2: #256a6c; --sun: #ffd166; --it1: #d4ee87; --it2: #3f8f8b; --it3: #f2a65a; }
+.cam--lima { --cam-bg: #d4ee87; --cam-fg: #10282b; --cam-edge: #66831f; --on: #7a9f22; --s1: #b9e4f5; --s2: #fff6cf; --h1: #d3e79a; --h2: #6d9c34; --sun: #ffc94a; --it1: #3f8a4c; --it2: #f7e27c; --it3: #ef7f5a; }
+.cam--musgo { --cam-bg: #375849; --cam-fg: #f3f1e8; --cam-edge: #375849; --on: #3f7a5c; --s1: #c6e3e6; --s2: #fdeecb; --h1: #b5d3a5; --h2: #3c6b4f; --sun: #f7b955; --it1: #2f6147; --it2: #8fb85f; --it3: #d9774b; }
+.cam--areia { --cam-bg: #e8dfc4; --cam-fg: #132e32; --cam-edge: #8a7640; --on: #b0772d; --s1: #f9c99a; --s2: #fdf1d3; --h1: #f0d29a; --h2: #c08a4c; --sun: #f58d4e; --it1: #4f8f7b; --it2: #a45f3a; --it3: #e9b44c; }
+.cam--ameixa { --cam-bg: #3d3250; --cam-fg: #e7dcf7; --cam-edge: #3d3250; --on: #6f51a8; --s1: #c3b4ee; --s2: #ffdccb; --h1: #c9b0e2; --h2: #63498f; --sun: #ff9f7f; --it1: #f3a9c4; --it2: #46346b; --it3: #ffd27a; }
+.cam--argila { --cam-bg: #9c5a3c; --cam-fg: #fbf3df; --cam-edge: #9c5a3c; --on: #b4502c; --s1: #a8d8dc; --s2: #ffe6c4; --h1: #f0b78d; --h2: #a65a38; --sun: #ffcb57; --it1: #4d8b6d; --it2: #7d3f2a; --it3: #f3c15f; }
+:root[data-theme='dark'] .cam--petroleo { --cam-bg: #7fb3b8; --cam-edge: #7fb3b8; --cam-fg: #10282b; --s1: #071826; --s2: #1f6070; --h1: #26626a; --h2: #0c2a33; --sun: #f6e2a0; --it1: #9cc46a; --it2: #3b8088; --it3: #d98a4b; }
+:root[data-theme='dark'] .cam--lima { --cam-edge: #d4ee87; --s1: #0b2233; --s2: #3d7560; --h1: #4a7c4b; --h2: #17341f; --sun: #ffe08a; --it1: #7fb45a; --it2: #c9b84e; --it3: #d9714f; }
+:root[data-theme='dark'] .cam--musgo { --cam-bg: #8fb08f; --cam-fg: #10282b; --cam-edge: #8fb08f; --s1: #0a1c24; --s2: #35604f; --h1: #3a6651; --h2: #11261d; --sun: #f0d08a; --it1: #5d9470; --it2: #8aa84f; --it3: #cc6d45; }
+:root[data-theme='dark'] .cam--areia { --cam-edge: #e8dfc4; --s1: #1c1a38; --s2: #a3604c; --h1: #8a5a45; --h2: #35211d; --sun: #ffb873; --it1: #5f9c86; --it2: #b97548; --it3: #e0ad4b; }
+:root[data-theme='dark'] .cam--ameixa { --cam-bg: #b9a3dc; --cam-fg: #241b33; --cam-edge: #b9a3dc; --s1: #120d28; --s2: #76467f; --h1: #5e417c; --h2: #1e1532; --sun: #ffc2a8; --it1: #d987a9; --it2: #7e64b3; --it3: #e8b860; }
+:root[data-theme='dark'] .cam--argila { --cam-bg: #d9956f; --cam-fg: #2b150b; --cam-edge: #d9956f; --s1: #16182f; --s2: #a4513b; --h1: #8a4632; --h2: #301612; --sun: #ffc56b; --it1: #5f9c7c; --it2: #b8623f; --it3: #e3b04f; }
+
+/* ---- Cena -------------------------------------------------------------------- */
+.run-map { padding: 0; overflow: hidden; }
+.cam { position: relative; overflow: hidden; border-radius: var(--ds-radius); background: linear-gradient(var(--s1), var(--s2) 430px); }
+.section-head + .so-game .cam-wrap { margin: 14px calc(-1 * var(--ds-space-5)) calc(-1 * var(--ds-space-5)); }
+/* Janela rolável: mostra só um trecho da subida e se centra no step atual */
+.cam-wrap { position: relative; }
+.cam-view { max-height: min(76vh, 780px); min-height: 360px; overflow-y: auto; border-radius: var(--ds-radius); scrollbar-width: thin; }
+.cam-view:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: -3px; }
+.cam-here { position: absolute; right: 12px; bottom: 12px; z-index: 3; box-shadow: 0 4px 12px rgba(6, 20, 22, 0.35); background: var(--ds-surface); }
+.cam-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cam-scene .i1 { fill: var(--it1); } .cam-scene .i2 { fill: var(--it2); } .cam-scene .i3 { fill: var(--it3); }
+.cam-scene .pp { fill: #fbf6e6; } .cam-scene .dk { fill: #10282b; } .cam-scene .sh { fill: #061416; opacity: 0.17; }
+.cam-scene :is(.l1, .l2, .l3, .ld) { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.cam-scene .l1 { stroke: var(--it1); } .cam-scene .l2 { stroke: var(--it2); } .cam-scene .l3 { stroke: var(--it3); } .cam-scene .ld { stroke: #10282b; stroke-width: 3; }
+.cam-hill { fill: color-mix(in oklab, var(--h2) var(--p), var(--h1)); }
+.cam-peak { fill: color-mix(in oklab, var(--h1) 82%, var(--h2)); }
+.cam-sun { fill: var(--sun); }
+.cam-cloud { fill: #fff; opacity: 0.75; }
+.cam-stars { fill: #fff; display: none; }
+:root[data-theme='dark'] .cam-stars { display: inline; opacity: 0.7; }
+:root[data-theme='dark'] .cam-cloud { opacity: 0.1; }
+:root[data-theme='dark'] .cam-scene .pp { fill: #d9d3bf; }
+:root[data-theme='dark'] .cam-road { stroke: #ddd0ab; }
+
+/* ---- Estrada ------------------------------------------------------------------ */
+.cam-line { position: absolute; left: calc(50% - 200px); top: 0; }
+.cam-line path { fill: none; stroke-linecap: round; }
+.cam-road-edge { stroke: rgba(6, 20, 22, 0.28); stroke-width: 44; }
+.cam-road { stroke: #f6ecd0; stroke-width: 36; }
+.cam-road-on { stroke: var(--on); stroke-width: 26; }
+.cam-line .cam-road-dash { stroke: #cdb98a; stroke-width: 3; stroke-dasharray: 2 14; }
+.cam-road-on ~ .cam-road-dash { stroke: #d9c89c; }
+.cam-start {
+  position: absolute; bottom: 14px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+  background: var(--ds-surface); color: var(--ds-text); font-size: 12px; font-weight: 600; box-shadow: 0 3px 8px rgba(6, 20, 22, 0.25);
+}
+
+/* ---- Nós ----------------------------------------------------------------------- */
+.cam-nodes { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.cam-item { --size: 72px; position: absolute; width: 0; height: 0; }
+.cam-item.is-atual, .cam-item.is-reprovado { --size: 84px; }
+.cam-item.is-final { --size: 94px; }
+.cam-node {
+  position: absolute; left: 0; top: 0; width: var(--size); height: var(--size); padding: 0; transform: translate(-50%, -50%);
+  border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer;
+}
+/* Medalhão: aro claro, face do tema e um filete interno */
+.cam-face {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; border: 5px solid #fbf6e6; background: var(--ds-surface); color: var(--ds-text);
+  box-shadow: 0 0 0 2px var(--rim, #8d9a92), 0 10px 18px -4px rgba(6, 20, 22, 0.5); transition: transform var(--ds-motion-fast);
+}
+.cam-face::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0.35; }
+.cam-node:hover .cam-face { transform: translateY(-3px); }
+.cam-node:focus-visible, .cam-cert:focus-visible { outline: 3px solid var(--ds-text); outline-offset: 6px; box-shadow: 0 0 0 6px var(--ds-surface); }
+.cam-face .icon { width: 28px; height: 28px; }
+.cam-num { font-family: var(--ds-font-serif); font-size: 26px; line-height: 1; }
+.is-final .cam-face .icon { width: 40px; height: 40px; }
+/* Projeto Final: o losango do Vértice atrás do nó */
+.is-final .cam-node::before {
+  content: ''; position: absolute; inset: -5px; border: 4px solid #fbf6e6; background: var(--sun); transform: rotate(45deg); border-radius: 10px; box-shadow: 0 6px 16px rgba(6, 20, 22, 0.4);
+}
+.is-final.is-bloqueado .cam-node::before { background: var(--ds-disabled-bg); }
+
+.is-previa { --rim: var(--cam-edge); }
+.is-aprovado, .is-atual { --rim: var(--cam-edge); }
+.is-aprovado .cam-face, .is-atual .cam-face { background: radial-gradient(circle at 32% 26%, color-mix(in oklab, var(--cam-bg) 78%, white), var(--cam-bg) 62%); color: var(--cam-fg); }
+.is-aguardando { --rim: var(--ds-warning); }
+.is-aguardando .cam-face { background: var(--ds-warning-bg); color: var(--ds-warning); }
+.is-ia-pendente .cam-face { background: var(--ds-info-bg); color: var(--ds-info); border: 3px dashed var(--ds-info); box-shadow: 0 0 0 4px var(--ds-surface), 0 10px 18px -4px rgba(6, 20, 22, 0.5); }
+.is-ia-pendente .cam-face::after { display: none; }
+.is-reprovado { --rim: var(--ds-error); }
+.is-reprovado .cam-face { background: var(--ds-error-bg); color: var(--ds-error); }
+.is-bloqueado .cam-face { background: var(--ds-disabled-bg); color: var(--ds-disabled-fg); border-color: var(--ds-divider); }
+
+/* Anel pulsante do step atual */
+.is-atual .cam-node::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; border: 4px solid #fbf6e6; animation: cam-pulse 1.8s ease-out infinite; pointer-events: none; }
+@keyframes cam-pulse { 0% { transform: scale(0.94); opacity: 1; } 80%, 100% { transform: scale(1.22); opacity: 0; } }
+
+.cam-badge {
+  position: absolute; right: -4px; bottom: -2px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--ds-surface); color: var(--ds-text); border: 2px solid var(--ds-control-border); box-shadow: 0 2px 5px rgba(6, 20, 22, 0.3);
+}
+.cam-badge .icon { width: 14px; height: 14px; }
+.is-aprovado .cam-badge { color: var(--ds-success); border-color: var(--ds-success); }
+.is-aguardando .cam-badge { color: var(--ds-warning); border-color: var(--ds-warning); }
+.is-ia-pendente .cam-badge { color: var(--ds-info); border-color: var(--ds-info); }
+.is-reprovado .cam-badge { color: var(--ds-error); border-color: var(--ds-error); }
+
+.cam-balloon {
+  position: absolute; left: 50%; bottom: calc(100% + 14px); transform: translateX(-50%); padding: 6px 12px; border-radius: var(--ds-radius);
+  background: var(--ds-text); color: var(--ds-surface); font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; z-index: 1; box-shadow: 0 4px 10px rgba(6, 20, 22, 0.3);
+}
+.is-final .cam-balloon { bottom: calc(100% + 26px); }
+.cam-balloon::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 9px; height: 9px; background: inherit; transform: translateX(-50%) rotate(45deg); }
+
+/* Rótulo ao lado do nó, com fundo próprio para ler sobre a paisagem */
+.cam-label {
+  position: absolute; top: 0; left: calc(var(--size) / 2 + 14px); width: max-content; max-width: 150px; transform: translateY(-50%);
+  display: flex; flex-direction: column; padding: 6px 10px; border-radius: var(--ds-radius); background: var(--ds-surface); box-shadow: 0 4px 12px -2px rgba(6, 20, 22, 0.35);
+}
+.is-left .cam-label { left: auto; right: calc(var(--size) / 2 + 14px); text-align: right; }
+.is-mid .cam-label { max-width: 96px; }
+.is-final .cam-label { left: calc(var(--size) / 2 + 28px); max-width: 84px; }
+.is-final.is-left .cam-label { left: auto; right: calc(var(--size) / 2 + 28px); }
+.cam-label b { font-size: 13px; line-height: 17px; font-weight: 600; color: var(--ds-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+.cam-label > span { font-size: 11px; line-height: 15px; color: var(--ds-text-soft); }
+@media (min-width: 640px) { .cam-label, .is-mid .cam-label, .is-final .cam-label { max-width: 190px; } }
+
+/* ---- Prêmio: o certificado no topo ---------------------------------------------- */
+.cam-prize { position: absolute; left: 50%; top: 120px; width: 0; height: 0; }
+.cam-rays {
+  position: absolute; left: -170px; top: -170px; width: 340px; height: 340px; border-radius: 50%; opacity: 0.35; pointer-events: none;
+  background: repeating-conic-gradient(var(--sun) 0 9deg, transparent 9deg 24deg); -webkit-mask: radial-gradient(closest-side, #000 45%, transparent); mask: radial-gradient(closest-side, #000 45%, transparent);
+}
+.is-won .cam-rays { opacity: 0.9; animation: cam-spin 40s linear infinite; }
+@keyframes cam-spin { to { transform: rotate(360deg); } }
+.cam-cert { position: absolute; left: 0; top: 0; width: 168px; height: 120px; padding: 0; border: 0; background: none; cursor: pointer; transform: translate(-50%, -50%) rotate(-3deg); border-radius: 6px; filter: drop-shadow(0 10px 14px rgba(6, 20, 22, 0.4)); transition: transform var(--ds-motion-panel); }
+.cam-cert:hover { transform: translate(-50%, -50%) rotate(0) scale(1.04); }
+.cam-cert svg, .cam-prize-card svg { display: block; width: 100%; height: 100%; }
+.cam-cert .cam-badge { width: 34px; height: 34px; right: -10px; top: -10px; bottom: auto; }
+.cam-cert .cam-badge .icon { width: 17px; height: 17px; width: 17px; stroke: currentColor; }
+.ct-paper { fill: #fffaf0; stroke: #e2d3a8; stroke-width: 2; }
+.ct-line { fill: none; stroke: var(--on); stroke-width: 1.5; }
+.ct-mark { fill: var(--on); }
+.cam-cert text, .cam-prize-card text { font-family: var(--ds-font-serif); font-size: 18px; fill: #132e32; }
+.ct-text { fill: none; stroke: #b9ae92; stroke-width: 3; stroke-linecap: round; }
+.ct-seal { fill: var(--sun); stroke: #fffaf0; stroke-width: 3; } .ct-ribbon { fill: var(--on); }
+.ct-check { fill: none; stroke: #132e32; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.cam-prize-label {
+  position: absolute; left: 0; top: 80px; transform: translateX(-50%); width: max-content; max-width: 280px; display: flex; flex-direction: column; padding: 7px 14px; text-align: center;
+  border-radius: var(--ds-radius); background: var(--ds-surface); box-shadow: 0 4px 12px -2px rgba(6, 20, 22, 0.35);
+}
+.cam-prize-label b { font-family: var(--ds-font-serif); font-weight: 400; font-size: 16px; line-height: 22px; color: var(--ds-text); }
+.cam-prize-label > span { font-size: 12px; line-height: 17px; color: var(--ds-text-soft); overflow-wrap: anywhere; }
+.cam-prize-card { width: 196px; height: 140px; margin: 4px auto 18px; filter: drop-shadow(0 8px 14px rgba(6, 20, 22, 0.3)); }
+.cam-state { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; font-weight: 600; font-size: 13px; }
+
+/* ---- Comemoração ------------------------------------------------------------ */
+.just-done .cam-face { animation: cam-pop 520ms cubic-bezier(0.2, 0, 0, 1); }
+.just-open .cam-face { animation: cam-unlock 620ms 380ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes cam-pop { 40% { transform: scale(1.18); } }
+@keyframes cam-unlock { 0% { transform: scale(0.8); filter: grayscale(1); } 60% { transform: scale(1.1); } 100% { transform: none; filter: none; } }
+.cam-party { position: absolute; left: 50%; top: 50%; pointer-events: none; z-index: 2; }
+.cam-party i { position: absolute; width: 10px; height: 10px; margin: -5px; background: var(--cam-edge); opacity: 0; animation: cam-fly 1000ms cubic-bezier(0.1, 0.7, 0.3, 1) both; }
+.cam-party i:nth-child(3n) { background: var(--ds-success); }
+.cam-party i:nth-child(3n + 1) { background: var(--ds-action-bg); }
+@keyframes cam-fly { 0% { transform: rotate(45deg) scale(0.4); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(225deg) scale(1); opacity: 0; } }
+
+/* ---- Formulário de aparência ------------------------------------------------- */
+.cam-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ds-space-5); align-items: start; }
+@media (max-width: 1100px) { .cam-form { grid-template-columns: minmax(0, 1fr); } }
+.cam-set { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cam-set legend { font-weight: 600; font-size: 13px; margin-bottom: 6px; padding: 0; }
+.cam-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.cam-swatch { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 8px; border: 1px solid var(--ds-divider); border-radius: 999px; font-size: 13px; cursor: pointer; }
+.cam-swatch input, .cam-icon-grid input { position: absolute; opacity: 0; }
+.cam-dot { width: 24px; height: 24px; border-radius: 50%; background: var(--cam-bg); border: 2px solid var(--cam-edge); }
+.cam-swatch:has(input:checked) { border-color: var(--ds-secondary-border); background: var(--ds-selected-bg); box-shadow: inset 0 0 0 1px var(--ds-secondary-border); }
+.cam-swatch:has(input:focus-visible), .cam-icon-grid label:has(input:focus-visible) span { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+.cam-preview { min-width: 0; padding: var(--ds-space-4); border: 1px dashed var(--ds-divider); border-radius: var(--ds-radius); background: var(--ds-surface); }
+.cam-preview [data-look-preview] { zoom: 0.66; margin-top: 8px; }
+.cam-preview-msg { margin: 8px 0 0; font-size: 13px; text-align: center; }
+
+.cam-icons summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; }
+.cam-icons summary .soft { font-weight: 400; }
+.cam-icon-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.cam-icon-grid label { position: relative; cursor: pointer; }
+.cam-icon-grid span { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--ds-divider); border-radius: 50%; color: var(--ds-text-soft); font-family: var(--ds-font-serif); }
+.cam-icon-grid label:hover span { border-color: var(--ds-control-border); color: var(--ds-text); }
+.cam-icon-grid input:checked + span { background: var(--ds-selected-bg); color: var(--ds-selected-fg); border-color: var(--ds-secondary-border); box-shadow: inset 0 0 0 1px var(--ds-secondary-border); }

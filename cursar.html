@@ -8,12 +8,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&family=Libre+Baskerville:ital@0;1&display=swap">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/app.css">
+  <link rel="stylesheet" href="assets/caminho.css">
 </head>
 <body>
   <main id="main"></main>
   <script src="assets/data.js"></script>
   <script src="assets/catalogo.js"></script>
   <script src="assets/app.js"></script>
+  <script src="assets/caminho.js"></script>
   <script>
     const V = VTX;
     const { state, save, trailById, icon, esc, modal, toast, LABEL, $, md, DATA } = V;
@@ -33,6 +35,8 @@
     state.submissions[t.id] = state.submissions[t.id] || {};
     document.title = `${t.title} · ${preview ? 'Pré-visualização' : 'Cursando'} · Vértice (protótipo)`;
     let open = Math.min(Number(V.param('step') ?? V.currentStepIndex(t)), Math.max(0, t.steps.length - 1));
+    const C = V.caminho;
+    let view = V.param('step') === null ? 'mapa' : 'step'; // modo gamificado: caminho ou step aberto
     let running = null; // step em correção por IA (simulada)
     const STATE_ICON = { aprovado: 'check', aguardando: 'clock', 'ia-pendente': 'sparkles', reprovado: 'x', bloqueado: 'lock' };
 
@@ -41,7 +45,7 @@
       return `<div class="run-head">
         <div><span class="eyebrow">Trilhas / ${preview ? 'Pré-visualização' : 'Cursando'}${en.project ? ' · projeto vinculado' : ''}</span><h1>${esc(t.title)}</h1>
           <p class="final">Projeto Final: <b>${esc(t.finalProject)}</b></p></div>
-        <div>${V.bar(p, true)}<p class="now">${!t.steps.length ? 'Sem steps ainda' : done ? '◆ Trilha concluída: Projeto Final aprovado' : `Agora: step ${i + 1} de ${t.steps.length} · ${esc(t.steps[i].title)}`}</p></div>
+        <div>${V.bar(p, true)}<p class="now">${!t.steps.length ? 'Sem steps ainda' : done ? '◆ Trilha concluída: Projeto Final aprovado' : `Agora: step ${i + 1} de ${t.steps.length} · ${esc(t.steps[i].title)}`}</p>${t.steps.length ? `<div class="so-game">${C.xpHead(t)}</div>` : ''}</div>
       </div>`;
     }
 
@@ -105,9 +109,20 @@
       }
     }
 
+    const modeBar = () => `<div class="modo-bar"><button class="btn btn-ghost btn-sm so-game modo-back" type="button" data-voltar>${icon('arrowLeft', 'icon-sm')} Voltar à trilha</button>${C.toggle()}</div>`;
+    // Troca entre caminho e step sem redesenhar: o formulário (texto, quiz, arquivo) continua no lugar
+    function setView(v) { view = v; $('#main').dataset.vista = v; }
+    function openStep(i) {
+      if (i !== open) { open = i; render(); }
+      setView('step'); V.refreshDemo();
+      $('#step-title').focus({ preventScroll: true }); window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+
     function render() {
+      const keep = C.keepScroll();
+      setView(view);
       if (!t.steps.length) {
-        document.getElementById('main').innerHTML = `${head()}<div class="empty"><h3>Esta trilha ainda não tem steps</h3>${preview ? `<p><a href="editor.html?id=${t.id}">Abrir o editor</a></p>` : ''}</div>`;
+        document.getElementById('main').innerHTML = `${head()}${modeBar()}<div class="empty"><h3>Esta trilha ainda não tem steps</h3>${preview ? `<p><a href="editor.html?id=${t.id}">Abrir o editor</a></p>` : ''}</div>`;
         return;
       }
       const states = V.stepStates(t);
@@ -115,16 +130,19 @@
       const s = t.steps[open], st = states[open];
       document.getElementById('main').innerHTML = `
         ${head()}
+        ${modeBar()}
         ${preview ? `<div class="preview-banner"><span>${icon('eye', 'icon-sm')} <b>Pré-visualização${t.owner ? '' : ' como professor da disciplina'}:</b> ${t.owner ? 'você vê a trilha como um participante. Entregas manuais vão para a sua fila de correção.' : 'você pode testar tudo, mas não conta como participante nem aparece em Cursando.'}</span><span class="row"><button class="btn btn-ghost btn-sm" type="button" data-resetprev>Reiniciar pré-visualização</button>${t.owner ? `<a class="btn btn-secondary btn-sm" href="editor.html?id=${t.id}&step=${open}">${icon('edit', 'icon-sm')} Editar este step</a>` : ''}</span></div>` : ''}
         ${!preview && myReviews().length ? `<div class="alert alert--info" style="margin-bottom:var(--ds-space-4)">${icon('users')}<span><b>${myReviews().length} colega${myReviews().length > 1 ? 's' : ''} aguardam sua revisão</b> em steps que você já concluiu. Revisar ajuda a turma a avançar. <button class="link-btn" type="button" data-reviews>Revisar agora</button></span></div>` : ''}
         ${en.project ? `<div class="alert alert--success" style="margin-bottom:var(--ds-space-4)">${icon('briefcase')}<span>Projeto <b>“${esc(t.finalProject.split(',')[0])}”</b> em Tarefas e Projetos: cada step é uma meta e o progresso atualiza sozinho. <a href="projeto.html?id=${t.id}">Ver projeto</a></span></div>` : ''}
-        <div class="run">
-          <aside class="card card-pad" style="padding:var(--ds-space-4)"><span class="eyebrow" style="display:block;margin-bottom:8px">Steps</span>${stepList(states)}
-            <hr class="divider"><a href="trilha.html?id=${t.id}" style="font-size:13px">Ver plano completo</a>
+        <div class="run ${preview || V.isDone(t) ? 'run--solo' : ''}">
+          <aside class="card card-pad ${preview || V.isDone(t) ? 'so-normal' : ''}" style="padding:var(--ds-space-4)"><div class="so-normal"><span class="eyebrow" style="display:block;margin-bottom:8px">Steps</span>${stepList(states)}
+            <hr class="divider"></div><a href="trilha.html?id=${t.id}" style="font-size:13px">Ver plano completo</a>
             ${preview || V.isDone(t) ? '' : `<hr class="divider"><div class="stack" style="gap:6px"><span class="eyebrow">${icon('bell', 'icon-sm')} Ritmo</span>
               <label class="soft" style="font-size:12px" for="goal">Meta semanal</label><select id="goal" class="select" data-goal>${[1, 2, 3].map((n) => `<option value="${n}" ${(en.goal || 1) === n ? 'selected' : ''}>${n} step${n > 1 ? 's' : ''} por semana</option>`).join('')}</select>
               <span class="soft" style="font-size:12px">Último avanço: ${en.idle ? `há ${en.idle} dia${en.idle > 1 ? 's' : ''}` : 'hoje'}. ${en.idle >= 5 ? 'Te lembramos em Mensagens se passar de 7 dias.' : 'Você está no ritmo.'}</span></div>`}</aside>
-          <article class="card card-pad stack" style="gap:var(--ds-space-5)" aria-labelledby="step-title">
+          <div class="run-main">
+          <section class="card so-game run-map" aria-label="Caminho da trilha">${C.map(t)}</section>
+          <article class="card card-pad stack run-step" style="gap:var(--ds-space-5)" aria-labelledby="step-title">
             <header class="stack" style="gap:8px">
               <span class="eyebrow">${s.final ? '◆ Projeto Final' : `Step ${open + 1} de ${t.steps.length}`}</span>
               <h2 id="step-title" tabindex="-1">${esc(s.title)}</h2>
@@ -136,8 +154,9 @@
             ${s.materials.length ? `<section aria-labelledby="h-mat"><h3 id="h-mat" style="margin-bottom:10px">Materiais · ${s.materials.length}</h3><div class="stack">${s.materials.map(V.materialView).join('')}</div></section>` : ''}
             <section aria-labelledby="h-ent"><h3 id="h-ent" style="margin-bottom:10px">Entrega</h3>${deliveryArea(s, st, open)}</section>
             ${questionsBox(s)}
-          </article>
+          </article></div>
         </div>`;
+      C.restoreScroll(keep);
       V.refreshDemo();
     }
 
@@ -234,17 +253,28 @@
     }
 
     function celebrate(s) {
+      const game = C.mode() === 'gamificada', i = t.steps.indexOf(s);
+      // No modo gamificado, volta ao caminho para ver o nó aprovado (se a pessoa ainda está neste step)
+      if (game && i === open) {
+        view = 'mapa'; open = V.currentStepIndex(t); render();
+        C.scrollToNode(i, false); C.party(i);
+        const next = V.currentStepIndex(t); // depois da festa, o caminho desliza até o step que destravou
+        if (next !== i) setTimeout(() => C.scrollToNode(next, true), 1000);
+      }
       if (s.final && V.isDone(t)) {
-        modal(`<div style="text-align:center"><div class="cover cover--${esc(t.cover)}" style="border-radius:var(--ds-radius);justify-content:center;aspect-ratio:16/6;margin-bottom:16px"><span class="cover-glyph">◆</span></div>
-          <span class="eyebrow">Trilha concluída</span><h2>Projeto Final aprovado</h2><p class="soft">${esc(t.finalProject)}</p>
-          <div class="modal-actions" style="justify-content:center"><a class="btn btn-primary" href="index.html">Voltar às Minhas Trilhas</a></div></div>`);
-      } else toast(`“${esc(s.title)}” aprovado.`, 'check');
+        modal(`<div style="text-align:center">${game ? C.prizeArt(t) : `<div class="cover cover--${esc(t.cover)}" style="border-radius:var(--ds-radius);justify-content:center;aspect-ratio:16/6;margin-bottom:16px"><span class="cover-glyph">◆</span></div>`}
+          <span class="eyebrow">Trilha concluída</span><h2>Projeto Final aprovado</h2><p class="soft">${esc(t.finalProject)}</p>${game ? `<p style="margin-top:10px">${esc(C.look(t).doneMsg || 'Você chegou ao topo.')}</p><p class="eyebrow">${C.score(t).xp} de ${C.maxXp(t)} XP</p>` : ''}
+          <div class="modal-actions" style="justify-content:center">${game && !preview ? `<a class="btn btn-ghost" href="index.html">Minhas Trilhas</a><a class="btn btn-primary" href="conquistas.html?cert=${encodeURIComponent(t.id)}">${icon('award')}Ver certificado</a>` : '<a class="btn btn-primary" href="index.html">Voltar às Minhas Trilhas</a>'}</div></div>`);
+      } else toast(`“${esc(s.title)}” aprovado.${game ? ` +${s.final ? 30 : 10} XP` : ''}`, 'check');
     }
 
     // ---- Eventos ----
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-step]');
       if (b && !b.disabled) { open = Number(b.dataset.step); render(); document.getElementById('step-title').focus({ preventScroll: true }); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+      const no = e.target.closest('[data-no]');
+      if (no) C.card(t, Number(no.dataset.no), { onOpen: openStep });
+      if (e.target.closest('[data-voltar]')) { setView('mapa'); const n = C.scrollToNode(open, false); if (n) n.focus({ preventScroll: true }); }
       if (e.target.closest('[data-reviews]')) openReviews();
       if (e.target.closest('[data-task]')) {
         const s = t.steps[open];
@@ -278,7 +308,7 @@
     document.addEventListener('change', (e) => { if (e.target.matches('[data-goal]')) { en.goal = Number(e.target.value); save(); toast(`Meta: ${en.goal} step${en.goal > 1 ? 's' : ''} por semana.`, 'bell'); } });
 
     // ---- Simulações (Painel da demo) ----
-    const cur = () => t.steps[open];
+    const cur = () => t.steps[open] || { id: '' }; // trilha sem steps ainda
     const decide = (v) => { const s = cur(); en.status[s.id] = v; en.feedback[s.id] = v === 'aprovado' ? 'Ótimo trabalho, entrega completa e bem organizada.' : 'Faltou o item principal do enunciado. Releia o step e reenvie.'; save(); render(); v === 'aprovado' ? celebrate(s) : toast('Entrega reprovada pelo dono. Refaça quando quiser.', 'x'); };
     const waitingOwner = () => !(preview && t.owner) && en.status[cur().id] === 'aguardando' && cur().grading !== 'pares';
     V.demoAction('Dono aprova a entrega deste step', () => decide('aprovado'), waitingOwner);
@@ -295,6 +325,7 @@
       q.answers.push({ who: t.author.name, owner: true, when: 'agora', text: 'Boa pergunta! Veja o segundo material do step: ele cobre exatamente isso.' }); save(); render(); toast('O autor respondeu.', 'chat');
     }, () => questions(cur()).some((x) => !x.answers.length));
     document.addEventListener('vtx:change', render);
+    document.addEventListener('vtx:modo', () => { if (C.mode() === 'gamificada' && t.steps.length) setView('mapa'); });
     render();
     if (V.param('novo')) toast('Trilha iniciada. Bom estudo!', 'play');
   </script>

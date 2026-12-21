@@ -267,3 +267,80 @@
   // Recomendações de professores para as turmas em que Alexandre é aluno
   D.recommendations = [{ trailId: 'bd-sql', by: 'Prof. Rafael Nunes', courseId: 'bd1', note: 'Façam antes da P1: os JOINs caem na prova.', when: 'há 3 dias' }];
 })();
+
+/* ---------- v5: trilhas de tamanhos diferentes (3, 4, 5, 6 e 10 steps) ----------
+   Os steps novos entram antes do Projeto Final e nunca mudam o id dos que já existiam,
+   então o progresso salvo continua valendo. */
+(function () {
+  const D = window.VTX_DATA;
+  const LINE = { arquivo: 'Um arquivo com o seu trabalho', link: 'O link do que você publicou', texto: 'Uma resposta escrita', quiz: 'As respostas do quiz' };
+  const Q = (q, options, answer) => ({ q, options, answer });
+  const MAT = ([type, title]) => ({
+    type, title, meta: { texto: 'Leitura · 6 min', video: 'Vídeo por link · YouTube · 15 min', link: 'Link externo', arquivo: 'PDF · 800 KB' }[type],
+    body: type === 'texto' ? `Leitura de apoio sobre **${title.toLowerCase()}**.\n\n- Leia com calma e anote dúvidas\n- Compare com o que você já fez no projeto` : undefined,
+  });
+  // [id, título, resumo, entrega, correção, extras]
+  const S = ([id, title, summary, delivery, grading, x = {}]) => ({
+    id, title, summary, delivery, grading, iaPayer: 'criador', criteria: x.criteria || '', deliveryInstructions: '', quiz: x.quiz || [], final: false,
+    doc: `## Objetivo\n${summary}\n\n## O que entregar\n- ${LINE[delivery]}\n${delivery !== 'quiz' ? '- Um parágrafo curto explicando suas decisões\n' : ''}\n## Dicas\n- Comece pelos materiais deste step\n- Entregue pequeno e funcionando; depois melhore`,
+    materials: (x.m || []).map(MAT),
+  });
+  // after: id do step depois do qual inserir (sem ele, entra logo antes do Projeto Final)
+  function grow(trailId, after, defs, duration) {
+    const t = D.trails.find((x) => x.id === trailId);
+    const at = after ? t.steps.findIndex((s) => s.id === after) + 1 : t.steps.length - 1;
+    t.steps.splice(at, 0, ...defs.map(S));
+    if (duration) t.duration = duration;
+  }
+
+  // 10 steps
+  grow('backend-bd', 's3', [
+    ['bd-a', 'Consultas e JOINs', 'Escreva as consultas que listam reservas por sala e por pessoa.', 'link', 'manual', { m: [['video', 'JOINs sem decorar'], ['texto', 'Quando usar cada JOIN']] }],
+    ['bd-b', 'Migrações e versionamento', 'Versione o esquema do banco em scripts que podem ser reaplicados.', 'arquivo', 'ia', { criteria: '- Scripts em ordem e reaplicáveis\n- Desfaz a última mudança sem perder dados' }],
+    ['bd-c', 'Validação e erros da API', 'Responda com status e mensagens claras quando a entrada for inválida.', 'texto', 'manual'],
+  ]);
+  grow('backend-bd', 's4', [
+    ['bd-d', 'Testes automatizados', 'Cubra as rotas de reserva com testes que rodam a cada mudança.', 'link', 'ia', { criteria: '- Testa o caso feliz e dois casos de erro\n- Roda com um único comando' }],
+    ['bd-e', 'Logs e monitoramento', 'Registre eventos importantes e descubra erros antes das pessoas.', 'quiz', 'quiz', {
+      quiz: [Q('O que um bom log de erro deve ter?', ['Só a palavra "erro"', 'Contexto suficiente para reproduzir o problema', 'A senha da pessoa', 'Nada, para não poluir'], 1), Q('Dados pessoais nos logs…', ['São sempre úteis', 'Devem ser evitados ou mascarados', 'São obrigatórios', 'Não existem'], 1)] }],
+  ], '10 semanas');
+  grow('wt-backend', 'be3', [['be3b', 'Migrações com a CLI do Supabase', 'Gere, aplique e reverta migrações do esquema.', 'link', 'manual', { m: [['video', 'Migrações do zero'], ['link', 'Referência da CLI']] }]]);
+  grow('wt-backend', 'be4', [
+    ['be4b', 'Testes de integração', 'Teste a API contra um banco de verdade, sem mocks.', 'arquivo', 'ia', { criteria: '- Sobe um banco de teste\n- Cobre autenticação e RLS' }],
+    ['be4c', 'Segurança: limites e segredos', 'Limite de requisições, validação e onde guardar chaves.', 'quiz', 'quiz', { quiz: [Q('Onde fica uma chave secreta?', ['No código do navegador', 'Em variáveis de ambiente do servidor', 'No README', 'No histórico do Git'], 1), Q('Para que serve um limite de requisições?', ['Deixar a API mais bonita', 'Reduzir abuso e picos de carga', 'Guardar senhas', 'Trocar de banco'], 1)] }],
+    ['be4d', 'Observabilidade e logs', 'Logs estruturados e um alerta para o que importa.', 'texto', 'manual'],
+    ['be4e', 'Documentando a API', 'Descreva as rotas num contrato que outras pessoas consigam usar.', 'link', 'manual', { m: [['texto', 'Anatomia de um contrato OpenAPI']] }],
+  ], '10 semanas');
+  grow('wt-devops', 'do3', [
+    ['do3a', 'Imagens enxutas', 'Reduza o tamanho da imagem com build em múltiplos estágios.', 'arquivo', 'manual'],
+    ['do3b', 'Variáveis e segredos', 'Configuração por ambiente sem expor nada no repositório.', 'texto', 'ia', { criteria: '- Nenhum segredo no código\n- Explica como rotacionar uma chave' }],
+    ['do3c', 'Deploy em staging', 'Publique num ambiente de testes igual ao de produção.', 'link', 'manual'],
+    ['do3d', 'Monitoramento e alertas', 'Escolha três métricas e um alerta para cada uma.', 'texto', 'manual'],
+    ['do3e', 'Rollback e releases seguras', 'Volte para a versão anterior em minutos.', 'link', 'ia', { criteria: '- Tem passo a passo de rollback\n- Mostra a versão publicada' }],
+    ['do3f', 'Custos na nuvem', 'Entenda o que gera custo e como evitar surpresas.', 'quiz', 'quiz', { quiz: [Q('O que costuma gerar custo inesperado?', ['Recursos esquecidos ligados', 'Comentários no código', 'Commits pequenos', 'Nomes de variáveis'], 0)] }],
+  ], '9 semanas');
+
+  // 6 steps
+  grow('git-zero', 'g4', [['g4b', 'Tags, releases e .gitignore', 'Marque uma versão e mantenha fora do repositório o que não deve subir.', 'link', 'manual']], '3 semanas');
+  grow('wt-arquitetura', 'aq4', [['aq4b', 'Trade-offs e estilos', 'Compare monólito, módulos e serviços para a mesma funcionalidade.', 'texto', 'ia', { criteria: '- Compara ao menos duas opções\n- Diz o que se perde em cada uma' }]], '6 semanas');
+  grow('wt-dados', 'dd3', [
+    ['dd3a', 'Transações e integridade', 'Garanta que duas operações valem juntas ou não valem.', 'texto', 'manual'],
+    ['dd3b', 'Seeds e dados de teste', 'Crie dados de exemplo que qualquer pessoa consiga recarregar.', 'arquivo', 'manual'],
+  ], '6 semanas');
+  grow('es-scrum', 'sc2', [
+    ['sc2a', 'Daily e quadro kanban', 'Organize o trabalho da sprint e acompanhe o que trava.', 'link', 'manual'],
+    ['sc2b', 'Revisão da sprint', 'Mostre o que ficou pronto e recolha retorno.', 'texto', 'manual'],
+    ['sc2c', 'Retrospectiva', 'Escolha uma melhoria concreta para a próxima sprint.', 'texto', 'ia', { criteria: '- Aponta um problema real\n- Propõe uma ação verificável' }],
+  ], '6 semanas');
+  grow('pweb-api', 'pw2', [
+    ['pw2a', 'Rotas e verbos HTTP', 'Desenhe as rotas do cadastro com os verbos certos.', 'quiz', 'quiz', { quiz: [Q('Qual verbo cria um recurso?', ['GET', 'POST', 'DELETE', 'HEAD'], 1)] }],
+    ['pw2b', 'Tratamento de erros', 'Devolva mensagens úteis sem expor detalhes internos.', 'texto', 'manual'],
+    ['pw2c', 'Conectando front e API', 'Envie o formulário para a API e mostre o resultado.', 'link', 'manual'],
+  ], '6 semanas');
+  grow('ihc-heuristica', 'he1', [
+    ['he1a', 'Escolher a tela e o roteiro', 'Defina o que será avaliado e por quem.', 'texto', 'manual'],
+    ['he1b', 'Avaliação individual', 'Aponte problemas e relacione cada um a uma heurística.', 'arquivo', 'manual'],
+    ['he1c', 'Severidade e prioridade', 'Classifique o que corrigir primeiro.', 'quiz', 'quiz', { quiz: [Q('Severidade mede…', ['A beleza da tela', 'O impacto do problema para quem usa', 'O tamanho do time', 'O prazo'], 1)] }],
+    ['he1d', 'Consolidando em grupo', 'Junte as avaliações numa lista única, sem repetições.', 'link', 'manual'],
+  ], '6 semanas');
+})();

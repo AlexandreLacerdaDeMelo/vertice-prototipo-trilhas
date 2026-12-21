@@ -147,6 +147,7 @@
     heading: '<path d="M6 12h12M6 20V4M18 20V4"/>',
     quote: '<path d="M3 21c3 0 7-1 7-8V5H3v7h4c0 3-1 5-4 5zM14 21c3 0 7-1 7-8V5h-7v7h4c0 3-1 5-4 5z"/>',
     send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
+    trophy: '<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3v1a4 4 0 0 0 4 4M17 6h4v1a4 4 0 0 1-4 4M12 15v4M8 21h8M10 19h4"/>',
     award: '<circle cx="12" cy="8" r="6"/><path d="M15.5 13 17 22l-5-3-5 3 1.5-9"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
     chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -420,5 +421,5 @@
 
   // Página "não encontrada" para ?id inválido (sem cair em outra trilha)
   function notFound(what = 'Trilha') { $('#main').innerHTML = `<div class="empty"><h3>${what} não encontrada</h3><p>O link pode estar errado ou a trilha foi excluída.</p><a class="btn btn-secondary" href="explorar.html">Ir para o catálogo</a></div>`; }
-  window.VTX = { realEnrollment, missingPrereqs, certificates, insignias, demoAction, refreshDemo, notFound, discipline, extension, isTeacherOf, contextOf, DATA, state, save, esc, $, $$, param, uid, clone, icon, md, youtubeId, readFile, fmtSize, isUrl, normalizeStep, allTrails, trailById, ownTrail, course, hasAccess, isBanned, LABEL, stepStates, progress, currentStepIndex, isDone, pendingFor, badges, cover, bar, trailCard, hero, subnav, materialView, modal, toast, shell };
+  window.VTX = { realEnrollment, missingPrereqs, certificates, insignias, demoAction, refreshDemo, notFound, discipline, extension, isTeacherOf, contextOf, DATA, state, save, esc, $, $$, param, uid, clone, icon, icons: P, md, youtubeId, readFile, fmtSize, isUrl, normalizeStep, allTrails, trailById, ownTrail, course, hasAccess, isBanned, LABEL, stepStates, progress, currentStepIndex, isDone, pendingFor, badges, cover, bar, trailCard, hero, subnav, materialView, modal, toast, shell };
 })();
