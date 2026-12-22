@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/app.css">
   <link rel="stylesheet" href="assets/caminho.css">
+  <link rel="stylesheet" href="assets/cursar.css">
 </head>
 <body>
   <main id="main"></main>
@@ -20,6 +21,16 @@
     const V = VTX;
     const { state, save, trailById, icon, esc, modal, toast, LABEL, $, md, DATA } = V;
     V.shell();
+    document.body.classList.add('cursar');
+    // No computador o menu lateral já vem aberto; o botão mostra uma seta para fechar e ☰ para reabrir
+    (() => {
+      const shell = document.querySelector('.shell'), btn = shell.querySelector('[data-menu]');
+      btn.innerHTML = `<span class="ico-abrir">${icon('menu')}</span><span class="ico-fechar">${icon('arrowLeft')}</span>`;
+      const rotulo = () => btn.setAttribute('aria-label', shell.classList.contains('nav-open') ? 'Fechar menu' : 'Abrir menu');
+      new MutationObserver(rotulo).observe(shell, { attributes: true, attributeFilter: ['class'] });
+      if (matchMedia('(min-width: 901px)').matches) shell.classList.add('nav-open');
+      rotulo();
+    })();
     const t = trailById(V.param('id'));
     if (!t) { V.notFound(); throw new Error('trilha não encontrada'); }
     const preview = !!t.owner || V.isTeacherOf(t); // dono ou professor da disciplina: só pré-visualiza
@@ -142,13 +153,16 @@
 
       document.getElementById('main').innerHTML = `
         ${head()}
-        ${preview ? `<div class="preview-banner"><span>${icon('eye', 'icon-sm')} <b>Pré-visualização${t.owner ? '' : ' como professor da disciplina'}:</b> ${t.owner ? 'você vê a trilha como um participante. Entregas manuais vão para a sua fila de correção.' : 'você pode testar tudo, mas não conta como participante nem aparece em Cursando.'}</span><span class="row"><button class="btn btn-ghost btn-sm" type="button" data-resetprev>Reiniciar pré-visualização</button>${t.owner ? `<a class="btn btn-secondary btn-sm" href="editor.html?id=${t.id}&step=${open}">${icon('edit', 'icon-sm')} Editar este step</a>` : ''}</span></div>` : ''}
-        ${!preview && myReviews().length ? `<div class="alert alert--info" style="margin-bottom:var(--ds-space-4)">${icon('users')}<span><b>${myReviews().length} colega${myReviews().length > 1 ? 's' : ''} aguardam sua revisão</b> em steps que você já concluiu. Revisar ajuda a turma a avançar. <button class="link-btn" type="button" data-reviews>Revisar agora</button></span></div>` : ''}
-        ${en.project ? `<div class="alert alert--success" style="margin-bottom:var(--ds-space-4)">${icon('briefcase')}<span>Projeto <b>“${esc(t.finalProject.split(',')[0])}”</b> em Tarefas e Projetos: cada step é uma meta e o progresso atualiza sozinho. <a href="projeto.html?id=${t.id}">Ver projeto</a></span></div>` : ''}
         <div class="run ${preview && C.mode() === 'gamificada' ? 'run--solo' : ''}">
           <aside class="card card-pad ${preview || done ? 'so-normal' : 'cam-hud-col'}" style="padding:var(--ds-space-4)">
             <div class="so-normal">
-              <div class="run-side-head"><span class="eyebrow">Steps</span><span class="badge badge--info">${doneCount}/${t.steps.length} ok</span></div>
+              <div class="outline-head">
+                <a href="index.html">${icon('arrowLeft', 'icon-sm')} Minhas Trilhas</a>
+                <h1>${esc(t.title)}</h1>
+                <p>Projeto Final: <b>${esc(t.finalProject)}</b></p>
+                ${V.bar(V.progress(t))}
+                <span class="outline-pct">${V.progress(t)}% concluído · ${doneCount}/${t.steps.length} steps</span>
+              </div>
               ${stepList(states)}
               <hr class="divider">
               ${rhythmBlock ? `${rhythmBlock}<hr class="divider">` : ''}
@@ -180,12 +194,16 @@
             </div>
           </aside>
           <div class="run-main">
+        ${preview ? `<div class="preview-banner"><span>${icon('eye', 'icon-sm')} <b>Pré-visualização${t.owner ? '' : ' como professor da disciplina'}:</b> ${t.owner ? 'você vê a trilha como um participante. Entregas manuais vão para a sua fila de correção.' : 'você pode testar tudo, mas não conta como participante nem aparece em Cursando.'}</span><span class="row"><button class="btn btn-ghost btn-sm" type="button" data-resetprev>Reiniciar pré-visualização</button>${t.owner ? `<a class="btn btn-secondary btn-sm" href="editor.html?id=${t.id}&step=${open}">${icon('edit', 'icon-sm')} Editar este step</a>` : ''}</span></div>` : ''}
+        ${!preview && myReviews().length ? `<div class="alert alert--info" style="margin-bottom:var(--ds-space-4)">${icon('users')}<span><b>${myReviews().length} colega${myReviews().length > 1 ? 's' : ''} aguardam sua revisão</b> em steps que você já concluiu. Revisar ajuda a turma a avançar. <button class="link-btn" type="button" data-reviews>Revisar agora</button></span></div>` : ''}
+        ${en.project ? `<div class="alert alert--success" style="margin-bottom:var(--ds-space-4)">${icon('briefcase')}<span>Projeto <b>“${esc(t.finalProject.split(',')[0])}”</b> em Tarefas e Projetos: cada step é uma meta e o progresso atualiza sozinho. <a href="projeto.html?id=${t.id}">Ver projeto</a></span></div>` : ''}
           <section class="card so-game run-map" aria-label="Caminho da trilha">${C.map(t)}</section>
           <article class="card card-pad stack run-step" style="gap:var(--ds-space-5)" aria-labelledby="step-title">
-            <header class="stack" style="gap:8px">
+            <header class="stack run-hero" style="gap:8px">
               <div class="row" style="justify-content:space-between">
                 <span class="eyebrow">${s.final ? '◆ Projeto Final' : `Step ${open + 1} de ${t.steps.length}`}</span>
                 <button class="btn btn-ghost btn-sm so-game modo-back" type="button" data-voltar>${icon('arrowLeft', 'icon-sm')} Voltar à trilha</button>
+                <span class="so-normal">${C.toggle()}</span>
               </div>
               <h2 id="step-title" tabindex="-1">${esc(s.title)}</h2>
               ${s.summary ? `<p class="soft" style="font-size:15px">${esc(s.summary)}</p>` : ''}
