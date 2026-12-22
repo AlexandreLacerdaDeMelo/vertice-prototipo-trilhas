@@ -177,6 +177,7 @@
         </div>`;
     }
     render();
+    document.addEventListener('vtx:change', render);
 
     document.addEventListener('click', (e) => {
       const no = e.target.closest('[data-no]');

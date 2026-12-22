@@ -41,6 +41,7 @@
       toast(r.decision === 'ocultar' ? 'Trilha oculta do catálogo.' : 'Denúncia arquivada; a trilha segue publicada.', r.decision === 'ocultar' ? 'ban' : 'check');
     });
     render();
+    document.addEventListener('vtx:change', render);
   </script>
 </body>
 </html>

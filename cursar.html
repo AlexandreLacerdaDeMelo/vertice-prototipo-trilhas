@@ -45,7 +45,8 @@
     const questions = (s) => ((state.questions[t.id] = state.questions[t.id] || {})[s.id] = state.questions[t.id][s.id] || []);
     state.submissions[t.id] = state.submissions[t.id] || {};
     document.title = `${t.title} · ${preview ? 'Pré-visualização' : 'Cursando'} · Vértice (protótipo)`;
-    let open = Math.min(Number(V.param('step') ?? V.currentStepIndex(t)), Math.max(0, t.steps.length - 1));
+    const wanted = Number(V.param('step') ?? V.currentStepIndex(t));
+    let open = Number.isInteger(wanted) && wanted >= 0 && wanted < t.steps.length ? wanted : Math.max(0, V.currentStepIndex(t));
     const C = V.caminho;
     let view = V.param('step') === null ? 'mapa' : 'step'; // modo gamificado: caminho ou step aberto
     let running = null; // step em correção por IA (simulada)

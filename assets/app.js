@@ -25,12 +25,99 @@
       reports: [{ id: 'd1', trailId: 'ux-pesquisa', reason: 'Spam ou propaganda', details: 'O step 2 manda comprar um curso pago fora do Vértice.', at: '15/12/2026', by: 'Usuário anônimo' }], banned: {}, removed: {}, aiKey: false, privacyAck: {}, messages: [],
     };
   }
-  let state;
-  try { state = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch (e) { state = seed(); }
+  let state, lastRaw = null;
+  try { lastRaw = localStorage.getItem(KEY); state = JSON.parse(lastRaw) || seed(); } catch (e) { lastRaw = null; state = seed(); }
+  let base = clone(state); // como o armazenamento estava na última vez que esta aba o viu
+
+  // ---------- Várias abas ----------
+  // Cada aba tem o estado na memória. Antes de gravar, junta o que outra aba gravou, comparando três versões:
+  // base (última vista), mine (memória) e theirs (armazenamento). Os objetos de mine são alterados no lugar,
+  // porque as páginas guardam referências a eles (matrícula, trilha em edição).
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const stable = (v) => JSON.stringify(v, (k, x) => (isObj(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
+  const same = (a, b) => stable(a) === stable(b);
+  function merge(b, mine, theirs) {
+    if (same(mine, theirs)) return mine;
+    if (isObj(mine) && isObj(theirs)) return mergeObject(isObj(b) ? b : {}, mine, theirs);
+    if (Array.isArray(mine) && Array.isArray(theirs) && mine.concat(theirs).every(isObj)) return mergeList(Array.isArray(b) ? b : [], mine, theirs);
+    return same(mine, b) ? theirs : mine; // valor simples: vence quem mudou; se os dois mudaram, esta aba
+  }
+  function mergeObject(b, mine, theirs) {
+    new Set([...Object.keys(mine), ...Object.keys(theirs)]).forEach((k) => {
+      if (mine[k] === undefined) { if (b[k] === undefined || !same(b[k], theirs[k])) mine[k] = theirs[k]; }
+      else if (theirs[k] === undefined) { if (b[k] !== undefined && same(b[k], mine[k])) delete mine[k]; }
+      else mine[k] = merge(b[k], mine[k], theirs[k]);
+    });
+    return mine;
+  }
+  // Listas de registros: identifica cada item pelo id (ou trilha + step; sem nenhum dos dois, pelo conteúdo)
+  function keyed(list) {
+    const seen = {};
+    return new Map(list.map((x) => {
+      const k = x.id || (x.trailId && x.stepId ? `${x.trailId}:${x.stepId}` : stable(x));
+      seen[k] = (seen[k] || 0) + 1;
+      return [`${k}#${seen[k]}`, x];
+    }));
+  }
+  function mergeList(b, mine, theirs) {
+    const B = keyed(b), M = keyed(mine), T = keyed(theirs);
+    const reordered = [...M.keys()].join() !== [...B.keys()].join();
+    const order = new Set(reordered ? [...M.keys(), ...T.keys()] : [...T.keys(), ...M.keys()]);
+    const out = [];
+    order.forEach((k) => {
+      const m = M.get(k), t = T.get(k);
+      if (m && t) out.push(merge(B.get(k), m, t));
+      else if (!B.has(k) || !same(B.get(k), m || t)) out.push(m || t); // novo ou alterado; senão, foi excluído
+    });
+    mine.splice(0, mine.length, ...out);
+    return mine;
+  }
+  function pull(raw) {
+    const theirs = JSON.parse(raw);
+    merge(base, state, clone(theirs));
+    base = theirs; lastRaw = raw;
+  }
+
   const save = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
-    catch (e) { toast('O armazenamento do navegador encheu. Remova arquivos grandes da demo.', 'alert'); return false; }
+    try {
+      const disk = localStorage.getItem(KEY);
+      if (disk === null && lastRaw !== null) { location.reload(); return false; } // demo reiniciada em outra aba
+      if (disk !== null && disk !== lastRaw) pull(disk);
+      stampDone();
+      const raw = JSON.stringify(state);
+      localStorage.setItem(KEY, raw);
+      lastRaw = raw; base = JSON.parse(raw);
+      return true;
+    } catch (e) { toast('O armazenamento do navegador encheu. Remova arquivos grandes da demo.', 'alert'); return false; }
   };
+
+  // Redesenha a tela sem perder o que foi digitado ou marcado e ainda não está no estado
+  function keepingFields(redraw) {
+    const main = document.getElementById('main');
+    if (!main || $$('input[type=file]', main).some((f) => f.files.length)) return; // arquivo escolhido não se restaura
+    const fields = () => $$('input, textarea, select', main);
+    const keyOf = (f) => (/radio|checkbox/.test(f.type) ? `${f.name || f.id}|${f.value}` : f.id || f.name);
+    const initial = (f) => (/radio|checkbox/.test(f.type) ? f.defaultChecked
+      : f.options ? (Array.from(f.options).find((o) => o.defaultSelected) || f.options[0] || {}).value : f.defaultValue);
+    const current = (f) => (/radio|checkbox/.test(f.type) ? f.checked : f.value);
+    const typed = new Map(fields().filter((f) => keyOf(f) && current(f) !== initial(f)).map((f) => [keyOf(f), { was: initial(f), now: current(f) }]));
+    redraw();
+    fields().forEach((f) => {
+      const x = typed.get(keyOf(f));
+      if (!x || initial(f) !== x.was) return; // o dado mudou na outra aba: mostra o novo
+      if (/radio|checkbox/.test(f.type)) f.checked = x.now; else f.value = x.now;
+    });
+  }
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    if (localStorage.getItem(KEY) === null) { if (lastRaw !== null) location.reload(); return; }
+    if (e.newValue === null || localStorage.getItem(KEY) === lastRaw) return;
+    pull(localStorage.getItem(KEY));
+    keepingFields(() => {
+      document.dispatchEvent(new Event('vtx:sync'));
+      document.dispatchEvent(new Event('vtx:change'));
+    });
+  });
   const reset = () => { localStorage.removeItem(KEY); location.href = 'index.html'; };
   const othersTrails = DATA.trails.filter((t) => !t.owner).map((t) => ({ ...t, status: 'publicada', steps: t.steps.map(normalizeStep) }));
 
@@ -64,11 +151,16 @@
 
   // Markdown simples e seguro: escapa tudo antes e só então aplica a formatação.
   function inline(s) {
+    // Código e URLs saem do texto antes da ênfase: um * dentro deles não vira <em>
+    const kept = [];
+    const hold = (html) => `\u0000${kept.push(html) - 1}\u0000`;
     return s
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\u0000/g, '')
+      .replace(/`([^`]+)`/g, (m, c) => hold(`<code>${c}</code>`))
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, label, url) => `${hold(`<a href="${url}" target="_blank" rel="noopener">`)}${label}${hold('</a>')}`)
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>')
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      .replace(/\u0000(\d+)\u0000/g, (m, i) => kept[i]);
   }
   function md(src) {
     const lines = esc(src || '').split(/\r?\n/);
@@ -213,13 +305,21 @@
     return i === -1 ? t.steps.length - 1 : i;
   }
   const isDone = (t) => { const en = state.enrollments[t.id]; const f = t.steps[t.steps.length - 1]; return !!en && !!f && en.status[f.id] === 'aprovado'; };
+  // Data de conclusão: registrada uma vez, quando o Projeto Final aparece aprovado numa matrícula real
+  function stampDone() {
+    allTrails().forEach((t) => {
+      const en = state.enrollments[t.id];
+      if (en && !en.preview && !en.doneAt && isDone(t)) en.doneAt = new Date().toLocaleDateString('pt-BR');
+    });
+  }
+  stampDone(); // matrículas concluídas antes deste registro existir
   // Pré-requisitos: trilhas que precisam estar concluídas antes de iniciar esta
   const missingPrereqs = (t) => (t.prereqs || []).map(trailById).filter((p) => p && !(realEnrollment(p) && isDone(p)));
   // Certificados: trilhas concluídas de verdade (não conta pré-visualização nem trilha própria)
   function certificates() {
     return allTrails().filter((t) => !t.owner && realEnrollment(t) && isDone(t)).map((t) => {
       const en = realEnrollment(t), f = t.steps[t.steps.length - 1];
-      return { t, code: 'VTX-' + (t.id.replace(/[^a-z0-9]/gi, '').slice(0, 4) + t.steps.length + t.id.length).toUpperCase(), date: en.doneAt || '12/12/2026',
+      return { t, code: 'VTX-' + (t.id.replace(/[^a-z0-9]/gi, '').slice(0, 4) + t.steps.length + t.id.length).toUpperCase(), date: en.doneAt,
         hours: t.kind === 'extensao' ? (t.hours || 20) : 0, final: (state.submissions[t.id] || {})[f.id] || '' };
     });
   }
@@ -320,18 +420,33 @@
   }
 
   // ---------- Modal e toast ----------
+  let modalSeq = 0;
   function modal(html, onMount, opts = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'modal-backdrop';
-    wrap.innerHTML = `<div class="modal ${opts.wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+    wrap.innerHTML = `<div class="modal ${opts.wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+    const dialog = wrap.firstElementChild;
+    const heading = dialog.querySelector('h2');
+    if (heading) { heading.id = heading.id || `modal-title-${++modalSeq}`; dialog.setAttribute('aria-labelledby', heading.id); }
+    else dialog.setAttribute('aria-label', dialog.textContent.trim() || 'Aviso');
     const prev = document.activeElement;
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); prev && prev.focus && prev.focus(); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => {
+      const all = $$('.modal-backdrop');
+      if (all[all.length - 1] !== wrap) return; // só o modal do topo responde
+      if (e.key === 'Escape') return close();
+      if (e.key !== 'Tab') return;
+      const items = $$('a[href], button, input, select, textarea, summary, iframe, [tabindex="0"]', dialog).filter((x) => !x.disabled && x.getClientRects().length);
+      if (!items.length) { e.preventDefault(); return dialog.focus(); }
+      const first = items[0], last = items[items.length - 1], at = document.activeElement;
+      if (!dialog.contains(at) || (e.shiftKey && (at === first || at === dialog))) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    };
     wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(wrap);
     const first = wrap.querySelector('input:not([type=hidden]), textarea, select') || wrap.querySelector('button:not([data-close])') || wrap.querySelector('button');
-    first && first.focus();
+    (first || dialog).focus();
     onMount && onMount(wrap.firstElementChild, close);
     return close;
   }
@@ -419,7 +534,7 @@
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     const GAP = 26, RADIUS = 150, STRENGTH = 11;
     let w = 0, h = 0, dpr = 1, color = '';
-    const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false };
+    const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999 };
     let raf = 0;
 
     function readColor() {
@@ -461,7 +576,7 @@
       }
 
       const moved = Math.abs(mouse.tx - mouse.x) > 0.25 || Math.abs(mouse.ty - mouse.y) > 0.25;
-      if (!calm() && (moved || mouse.active)) raf = requestAnimationFrame(draw);
+      if (!calm() && moved) raf = requestAnimationFrame(draw);
     }
 
     const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
@@ -482,11 +597,9 @@
       window.addEventListener('pointermove', (e) => {
         mouse.tx = e.clientX;
         mouse.ty = e.clientY;
-        mouse.active = true;
         schedule();
       }, { passive: true });
       document.addEventListener('pointerleave', () => {
-        mouse.active = false;
         mouse.tx = -9999;
         mouse.ty = -9999;
         schedule();

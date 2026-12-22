@@ -237,7 +237,7 @@
       if (d.cancel) { const l = list(state.links, t.id).find((x) => x.id === d.cancel); l.active = false; save(); render(); toast('Link cancelado: ninguém mais entra por ele.', 'x'); }
       if (d.req) {
         const rq = list(state.requests, t.id); const i = rq.findIndex((r) => r.id === d.r); const [r] = rq.splice(i, 1);
-        if (d.req === 'ok') list(state.participants, t.id).push({ id: 'p' + Date.now(), name: r.name, current: t.steps[0].id, progress: 0, deliveries: 0, attempts: 0, fails: 0, lastSeen: 'agora' });
+        if (d.req === 'ok') list(state.participants, t.id).push({ id: 'p' + Date.now(), name: r.name, current: t.steps[0] ? t.steps[0].id : '', progress: 0, deliveries: 0, attempts: 0, fails: 0, lastSeen: 'agora' });
         save(); render(); toast(d.req === 'ok' ? `${esc(r.name)} entrou na trilha.` : 'Pedido recusado.', d.req === 'ok' ? 'check' : 'x');
       }
       if (d.rx) {
@@ -255,6 +255,8 @@
       q.answers.push({ who: VTX.DATA.me.name, owner: true, when: 'agora', text: v }); save(); render(); toast('Resposta publicada no step.', 'chat');
     });
     render();
+    document.addEventListener('vtx:sync', () => { if (!state.ownTrails.includes(t)) location.reload(); });
+    document.addEventListener('vtx:change', render);
   </script>
 </body>
 </html>

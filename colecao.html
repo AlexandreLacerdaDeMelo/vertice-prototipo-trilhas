@@ -74,6 +74,7 @@
       V.demoAction('Liderança aceita seu pedido de entrada', () => { Object.keys(state.frontRequests).forEach((k) => { if (state.frontRequests[k] === 'pendente') state.frontRequests[k] = 'aceito'; }); V.save(); location.reload(); },
         () => Object.values(state.frontRequests).includes('pendente'));
     }
+    document.addEventListener('vtx:sync', () => location.reload()); // tela sem render(): recarrega
   </script>
 </body>
 </html>

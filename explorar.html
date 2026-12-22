@@ -105,6 +105,7 @@
       const l = e.target.closest('[data-tipo-link]'); if (l) { e.preventDefault(); setTipo(l.dataset.tipoLink); window.scrollTo({ top: 0, behavior: 'smooth' }); }
     });
     document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); qInput.focus(); } });
+    document.addEventListener('vtx:sync', () => location.reload()); // tela sem render(): recarrega
   </script>
 </body>
 </html>
