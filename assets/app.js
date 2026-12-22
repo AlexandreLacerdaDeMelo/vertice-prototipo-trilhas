@@ -265,7 +265,7 @@
   }
   const cover = (t, cls = '') => t.coverImg
     ? `<div class="cover cover--img ${cls}" aria-hidden="true" style="background-image:url('${t.coverImg}')"></div>`
-    : `<div class="cover cover--${esc(t.cover)} ${cls}" aria-hidden="true"><span class="cover-glyph">${esc(t.glyph)}</span></div>`;
+    : `<div class="cover cover--${esc(t.cover)} ${cls}" aria-hidden="true">${t.area ? `<span class="cover-tag">${esc(t.area)}</span>` : ''}<span class="cover-glyph">${esc(t.glyph)}</span></div>`;
   const bar = (p, lg) => `<div class="progress"><div class="bar ${lg ? 'bar-lg' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p}" aria-label="Progresso"><span style="--p:${p}%"></span></div><span class="progress-val">${p}%</span></div>`;
 
   function trailCard(t, i = 0, mode = 'explore') {
@@ -282,7 +282,8 @@
       foot = `<div class="tcard-meta"><span>${icon('users', 'icon-sm')} ${t.participants}</span><span>${t.steps.length} steps · ${esc(t.duration)}</span></div>${en && !en.preview ? `<div class="tcard-meta"><span class="badge badge--success">${icon('check')}${isDone(t) ? 'Concluída' : `Você cursa · ${progress(t)}%`}</span></div>` : ''}${isTeacherOf(t) ? `<div class="tcard-meta"><span class="soft" style="font-size:12px">${icon('eye', 'icon-sm')} Para você: só pré-visualização</span></div>` : ''}${t.owner ? `<div class="tcard-meta"><span class="badge badge--teacher">Sua trilha</span></div>` : ''}`;
     }
     const href = mode === 'owned' ? `editor.html?id=${t.id}` : mode === 'enrolled' ? `cursar.html?id=${t.id}` : `trilha.html?id=${t.id}`;
-    return `<a class="tcard" href="${href}" style="--i:${i}">${cover(t)}<div class="tcard-body">${badges(t, { visibility: mode !== 'explore', status: mode === 'owned' })}<h3 class="tcard-title">${esc(t.title)}</h3>${t.owner ? '' : `<p class="tcard-by">por ${esc(t.author.name)}${t.author.role ? ` · ${esc(t.author.role)}` : ''}</p>`}<p class="tcard-final"><span class="eyebrow">Projeto Final</span><br><b>${esc(t.finalProject)}</b></p><div class="tcard-foot">${foot}</div></div></a>`;
+    const byLine = t.owner ? '' : `<p class="tcard-by"><span class="tcard-by-av" aria-hidden="true">${esc(t.author.initials || '?')}</span><span>${esc(t.author.name)}${t.author.role ? ` · ${esc(t.author.role)}` : ''}</span></p>`;
+    return `<a class="tcard" href="${href}" style="--i:${i}">${cover(t)}<div class="tcard-body">${badges(t, { visibility: mode !== 'explore', status: mode === 'owned' })}<h3 class="tcard-title">${esc(t.title)}</h3>${byLine}<p class="tcard-final"><span class="eyebrow">${icon('target', 'icon-sm')} Projeto Final</span><br><b>${esc(t.finalProject)}</b></p><div class="tcard-foot">${foot}</div></div></a>`;
   }
 
   function hero({ eyebrow, title, sub, actions = '' }) {
@@ -354,20 +355,30 @@
       ['trilhas', 'index.html', 'route', 'Trilhas'],
       ['tutorial', '#', 'help', 'Tutorial'],
     ];
+    const activeLabel = (nav.find(([k]) => k === activeNav) || nav[4])[3];
+    const firstName = DATA.me.name.split(' ')[0];
     const wrap = document.createElement('div');
     wrap.className = 'shell';
     wrap.innerHTML = `
       <header class="topbar">
         <button class="icon-btn menu-btn" type="button" aria-label="Abrir menu" data-menu>${icon('menu')}</button>
         <a class="topbar-logo" href="index.html" title="Início"><img class="logo-light" src="assets/logo-claro.png" alt="Vértice"><img class="logo-dark" src="assets/logo-escuro.png" alt="Vértice"></a>
-        <span class="proto-tag">Protótipo estático · dados fictícios</span>
+        <span class="topbar-sep" aria-hidden="true"></span>
+        <span class="topbar-mod">${esc(activeLabel)}</span>
+        <span class="proto-tag">Protótipo · dados fictícios</span>
         <span class="topbar-spacer"></span>
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Alternar tema claro/escuro">${icon(root.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
-        <span class="avatar" title="${esc(DATA.me.name)}">${DATA.me.initials}</span>
+        <span class="user-chip" title="${esc(DATA.me.name)}"><span class="avatar">${DATA.me.initials}</span><span class="user-chip-name">${esc(firstName)}</span></span>
       </header>
+      <div class="shell-backdrop" data-menu-close aria-hidden="true"></div>
       <nav class="sidebar" aria-label="Módulos">
+        <span class="sidebar-label">Ecossistema Vértice</span>
         ${nav.map(([k, href, ic, label]) => `<a class="nav-item ${k === activeNav ? 'active' : ''} ${href === '#' ? 'muted' : ''}" href="${href}" ${href === '#' ? 'data-out' : ''} ${k === activeNav ? 'aria-current="page"' : ''}>${icon(ic)}${label}</a>`).join('')}
-        <div class="sidebar-foot">Ambiente: <b>PUC Minas</b></div>
+        <div class="sidebar-foot">
+          <span class="sidebar-campus-dot">Canvas integrado</span>
+          <b>PUC Minas · TI</b>
+          <span>Ambiente acadêmico</span>
+        </div>
       </nav>`;
     main.parentNode.insertBefore(wrap, main);
     // Tabelas: cada célula recebe o nome da coluna (vira rótulo no celular)
@@ -382,6 +393,7 @@
     wrap.addEventListener('click', (e) => {
       if (e.target.closest('[data-out]')) { e.preventDefault(); toast('Fora do protótipo: só o módulo Trilhas foi simulado.', 'info'); }
       if (e.target.closest('[data-menu]')) wrap.classList.toggle('nav-open');
+      if (e.target.closest('[data-menu-close]')) wrap.classList.remove('nav-open');
       const tt = e.target.closest('[data-theme-toggle]');
       if (tt) {
         root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -390,7 +402,97 @@
       }
     });
     document.addEventListener('click', (e) => { if (e.target.closest('[data-ext]')) toast('Material de exemplo: no Vértice real, abre o link ou baixa o arquivo.', 'link'); });
+    initBgDots();
     demoPanel();
+  }
+
+  // Grade de pontinhos de fundo com deformação leve ao passar o mouse
+  function initBgDots() {
+    if ($('.bg-dots')) return;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'bg-dots';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.prepend(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const GAP = 26, RADIUS = 150, STRENGTH = 11;
+    let w = 0, h = 0, dpr = 1, color = '';
+    const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false };
+    let raf = 0;
+
+    function readColor() {
+      const div = getComputedStyle(root).getPropertyValue('--ds-divider').trim() || '#b9c4b8';
+      ctx.fillStyle = div;
+      color = ctx.fillStyle;
+    }
+
+    function draw() {
+      raf = 0;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = root.dataset.theme === 'dark' ? 0.34 : 0.42;
+
+      mouse.x += (mouse.tx - mouse.x) * 0.14;
+      mouse.y += (mouse.ty - mouse.y) * 0.14;
+
+      const r2 = RADIUS * RADIUS;
+      const startX = GAP / 2, startY = GAP / 2;
+      for (let y = startY; y < h; y += GAP) {
+        for (let x = startX; x < w; x += GAP) {
+          let px = x, py = y, sz = 1.05;
+          if (!calm() && mouse.x > -9000) {
+            const dx = x - mouse.x, dy = y - mouse.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < r2 && d2 > 0.01) {
+              const d = Math.sqrt(d2);
+              const t = 1 - d / RADIUS;
+              const push = t * t * STRENGTH;
+              px += (dx / d) * push;
+              py += (dy / d) * push;
+              sz = 1.05 + t * 0.55;
+            }
+          }
+          ctx.beginPath();
+          ctx.arc(px, py, sz, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const moved = Math.abs(mouse.tx - mouse.x) > 0.25 || Math.abs(mouse.ty - mouse.y) > 0.25;
+      if (!calm() && (moved || mouse.active)) raf = requestAnimationFrame(draw);
+    }
+
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      readColor();
+      schedule();
+    }
+
+    resize();
+    window.addEventListener('resize', resize, { passive: true });
+    if (!calm()) {
+      window.addEventListener('pointermove', (e) => {
+        mouse.tx = e.clientX;
+        mouse.ty = e.clientY;
+        mouse.active = true;
+        schedule();
+      }, { passive: true });
+      document.addEventListener('pointerleave', () => {
+        mouse.active = false;
+        mouse.tx = -9999;
+        mouse.ty = -9999;
+        schedule();
+      });
+    }
+    new MutationObserver(() => { readColor(); schedule(); }).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
   }
 
   function demoPanel() {

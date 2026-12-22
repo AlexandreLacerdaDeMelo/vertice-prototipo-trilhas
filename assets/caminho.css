@@ -3,30 +3,132 @@
 /* ---- Alternador e visibilidade por modo ------------------------------------ */
 :root:not([data-modo='gamificada']) .so-game,
 :root[data-modo='gamificada'] .so-normal { display: none !important; }
-.modo { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--ds-divider); border-radius: 8px; background: var(--ds-surface); }
+.modo {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--b-border-strong);
+  border-radius: var(--b-radius-sm);
+  background: var(--b-surface-soft);
+}
 .modo button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 6px;
-  background: none; color: var(--ds-text-soft); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--b-radius-xs);
+  background: none; color: var(--ds-text-soft); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+  transition: background-color var(--ds-motion-fast), color var(--ds-motion-fast), box-shadow var(--ds-motion-fast);
 }
 .modo button:hover { color: var(--ds-text); }
-.modo button[aria-pressed='true'] { background: var(--ds-selected-bg); color: var(--ds-selected-fg); box-shadow: inset 0 0 0 1px var(--ds-secondary-border); }
+.modo button[aria-pressed='true'] {
+  background: var(--ds-surface);
+  color: var(--ds-selected-fg);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 40, 43, 0.08), inset 0 0 0 1px var(--ds-secondary-border);
+}
 .modo-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: var(--ds-space-4); }
 .modo-bar .btn { margin-right: auto; }
+
+.run-head .modo {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(243, 241, 232, 0.22);
+}
+.run-head .modo button { color: var(--ds-nav-fg-soft); min-height: 32px; }
+.run-head .modo button:hover { color: var(--ds-nav-fg); background: rgba(255, 255, 255, 0.08); }
+.run-head .modo button[aria-pressed='true'] {
+  background: var(--ds-action-bg);
+  color: var(--ds-action-fg);
+  box-shadow: none;
+}
 
 /* ---- Cursar no modo gamificado --------------------------------------------- */
 .run-main { min-width: 0; }
 :root[data-modo='gamificada'] [data-vista='mapa'] .run-step,
 :root[data-modo='gamificada'] [data-vista='mapa'] .modo-back,
-:root[data-modo='gamificada'] [data-vista='step'] .run-map { display: none; }
-:root[data-modo='gamificada'] .run { grid-template-columns: minmax(0, 1fr) 260px; }
-:root[data-modo='gamificada'] .run > aside { order: 2; }
+:root[data-modo='gamificada'] [data-vista='step'] .run-map,
+:root[data-modo='gamificada'] [data-vista='step'] .cam-hud-col { display: none; }
+
+:root[data-modo='gamificada'] [data-vista='mapa'] .run {
+  grid-template-columns: minmax(0, 1fr) 316px;
+  align-items: start;
+}
+:root[data-modo='gamificada'] [data-vista='mapa'] .run > aside {
+  order: 2;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  overflow-y: visible;
+  max-height: none;
+}
+:root[data-modo='gamificada'] [data-vista='step'] .run {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-modo='gamificada'] [data-vista='step'] .run-step {
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+}
 :root[data-modo='gamificada'] .run--solo { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 980px) { :root[data-modo='gamificada'] .run { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1020px) {
+  :root[data-modo='gamificada'] [data-vista='mapa'] .run { grid-template-columns: minmax(0, 1fr); }
+  :root[data-modo='gamificada'] [data-vista='mapa'] .run > aside { order: 1; }
+}
+
+/* HUD lateral do mapa gamificado */
+.cam-hud { display: flex; flex-direction: column; gap: 12px; }
+.cam-hud-card {
+  padding: 16px 18px;
+  border-radius: var(--b-radius-md);
+  background: var(--ds-surface);
+  border: 1px solid var(--b-border);
+  box-shadow: var(--b-shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cam-hud-now {
+  border-color: var(--b-border-strong);
+  border-left: 3.5px solid var(--ds-action-bg);
+}
+.cam-hud-title {
+  font-family: var(--ds-font-serif);
+  font-size: 17px;
+  line-height: 23px;
+  color: var(--ds-text);
+  margin: 0;
+}
+.cam-hud-xp {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cam-hud-xp strong {
+  font-family: var(--ds-font-mono);
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--ds-text);
+}
+.cam-hud-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-top: 4px;
+}
+.cam-hud-stat {
+  padding: 8px 10px;
+  border-radius: var(--b-radius-sm);
+  background: var(--b-surface-tint);
+  border: 1px solid var(--b-border);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cam-hud-stat b { font-family: var(--ds-font-mono); font-size: 15px; font-weight: 500; color: var(--ds-text); }
+.cam-hud-stat span { font-size: 11px; color: var(--ds-text-soft); }
 
 .cam-xp { display: flex; align-items: center; gap: 12px; margin: 0; font-family: var(--ds-font-mono); font-size: 13px; }
 .cam-xp-val { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--ds-action-bg); color: var(--ds-action-fg); font-weight: 500; }
-.section-head + .so-game .cam-xp { margin-top: 12px; }
-.run-head .cam-xp { margin-top: 8px; color: var(--ds-nav-fg); }
+.section-head + .so-game .cam-xp { margin: 8px 0 12px; }
+.run-head .cam-xp { margin-top: 6px; color: var(--ds-nav-fg); font-size: 11.5px; }
 
 /* ---- Temas do caminho --------------------------------------------------------
    bg/fg/edge: nó. s1/s2: céu. h1/h2: colinas (longe/perto). it1-3: enfeites. on: estrada percorrida. */
@@ -44,14 +146,30 @@
 :root[data-theme='dark'] .cam--argila { --cam-bg: #d9956f; --cam-fg: #2b150b; --cam-edge: #d9956f; --s1: #16182f; --s2: #a4513b; --h1: #8a4632; --h2: #301612; --sun: #ffc56b; --it1: #5f9c7c; --it2: #b8623f; --it3: #e3b04f; }
 
 /* ---- Cena -------------------------------------------------------------------- */
-.run-map { padding: 0; overflow: hidden; }
-.cam { position: relative; overflow: hidden; border-radius: var(--ds-radius); background: linear-gradient(var(--s1), var(--s2) 430px); }
-.section-head + .so-game .cam-wrap { margin: 14px calc(-1 * var(--ds-space-5)) calc(-1 * var(--ds-space-5)); }
+.run-map { padding: 0; overflow: hidden; border-radius: var(--b-radius-md); }
+.cam { position: relative; overflow: hidden; border-radius: var(--b-radius-md); background: linear-gradient(var(--s1), var(--s2) 430px); }
+.section-head + .so-game .cam-wrap { margin: 0; }
 /* Janela rolável: mostra só um trecho da subida e se centra no step atual */
 .cam-wrap { position: relative; }
-.cam-view { max-height: min(76vh, 780px); min-height: 360px; overflow-y: auto; border-radius: var(--ds-radius); scrollbar-width: thin; }
+.cam-view {
+  max-height: min(76vh, 780px);
+  min-height: 360px;
+  overflow-y: auto;
+  border-radius: var(--b-radius-md);
+  scrollbar-width: thin;
+  box-shadow: inset 0 0 0 1px var(--b-border);
+}
 .cam-view:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: -3px; }
-.cam-here { position: absolute; right: 12px; bottom: 12px; z-index: 3; box-shadow: 0 4px 12px rgba(6, 20, 22, 0.35); background: var(--ds-surface); }
+.cam-here {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 3;
+  box-shadow: var(--b-shadow-md);
+  background: var(--b-glass-light);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
 .cam-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cam-scene .i1 { fill: var(--it1); } .cam-scene .i2 { fill: var(--it2); } .cam-scene .i3 { fill: var(--it3); }
 .cam-scene .pp { fill: #fbf6e6; } .cam-scene .dk { fill: #10282b; } .cam-scene .sh { fill: #061416; opacity: 0.17; }
@@ -141,7 +259,8 @@
 /* Rótulo ao lado do nó, com fundo próprio para ler sobre a paisagem */
 .cam-label {
   position: absolute; top: 0; left: calc(var(--size) / 2 + 14px); width: max-content; max-width: 150px; transform: translateY(-50%);
-  display: flex; flex-direction: column; padding: 6px 10px; border-radius: var(--ds-radius); background: var(--ds-surface); box-shadow: 0 4px 12px -2px rgba(6, 20, 22, 0.35);
+  display: flex; flex-direction: column; padding: 7px 11px; border-radius: var(--b-radius-sm); background: var(--ds-surface);
+  border: 1px solid var(--b-border); box-shadow: var(--b-shadow-md);
 }
 .is-left .cam-label { left: auto; right: calc(var(--size) / 2 + 14px); text-align: right; }
 .is-mid .cam-label { max-width: 96px; }
@@ -172,8 +291,8 @@
 .ct-seal { fill: var(--sun); stroke: #fffaf0; stroke-width: 3; } .ct-ribbon { fill: var(--on); }
 .ct-check { fill: none; stroke: #132e32; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .cam-prize-label {
-  position: absolute; left: 0; top: 80px; transform: translateX(-50%); width: max-content; max-width: 280px; display: flex; flex-direction: column; padding: 7px 14px; text-align: center;
-  border-radius: var(--ds-radius); background: var(--ds-surface); box-shadow: 0 4px 12px -2px rgba(6, 20, 22, 0.35);
+  position: absolute; left: 0; top: 80px; transform: translateX(-50%); width: max-content; max-width: 280px; display: flex; flex-direction: column; padding: 8px 15px; text-align: center;
+  border-radius: var(--b-radius-sm); background: var(--ds-surface); border: 1px solid var(--b-border); box-shadow: var(--b-shadow-md);
 }
 .cam-prize-label b { font-family: var(--ds-font-serif); font-weight: 400; font-size: 16px; line-height: 22px; color: var(--ds-text); }
 .cam-prize-label > span { font-size: 12px; line-height: 17px; color: var(--ds-text-soft); overflow-wrap: anywhere; }

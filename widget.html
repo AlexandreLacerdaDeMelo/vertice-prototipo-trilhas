@@ -21,7 +21,7 @@
     const cursando = V.allTrails().filter((t) => V.realEnrollment(t) && !t.owner && !V.isTeacherOf(t) && !V.isDone(t));
     const criadas = V.allTrails().filter((t) => t.owner);
     document.getElementById('main').innerHTML = `
-      ${V.hero({ eyebrow: 'Dashboard', title: 'Bom dia, Alexandre', sub: 'Prévia do widget de Trilhas (US-027). Os outros widgets ficam fora deste protótipo.' })}
+      ${V.hero({ eyebrow: 'Dashboard · PUC Minas', title: 'Bom dia, Alexandre', sub: 'Prévia do widget de Trilhas (US-027) integrado aos demais módulos do Vértice.' })}
       <div class="dash-grid">
         <section class="card widget" aria-labelledby="w-title">
           <div class="widget-head"><div><span class="eyebrow">Widget</span><h3 id="w-title">Minhas trilhas</h3></div><a href="index.html" class="icon-btn" aria-label="Abrir Trilhas">${icon('arrowRight')}</a></div>

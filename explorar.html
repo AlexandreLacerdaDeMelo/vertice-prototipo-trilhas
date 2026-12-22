@@ -30,7 +30,8 @@
     const discTile = (d, i) => {
       const n = byDisc(d.id).length, role = myRole(d.id);
       return `<a class="coll ${n ? '' : 'is-empty'} ${role ? 'is-mine' : ''}" href="colecao.html?disc=${d.id}" style="--i:${i}">
-        <span class="eyebrow">${esc(d.code)} · ${esc(d.period)}</span><span class="coll-name">${esc(d.name)}</span>
+        <span class="coll-top"><span class="disc-code">${esc(d.code)}</span><span class="eyebrow">${esc(d.period)}</span></span>
+        <span class="coll-name">${esc(d.name)}</span>
         ${role ? `<span class="badge ${role === 'professor' ? 'badge--teacher' : 'badge--info'}" style="align-self:flex-start">${icon(role === 'professor' ? 'grad' : 'book')}${role === 'professor' ? 'Você leciona' : 'Sua turma'}</span>` : ''}
         <span class="coll-meta"><span>${n ? `${n} trilha${n > 1 ? 's' : ''}` : 'Nenhuma trilha ainda'}</span>${icon('arrowRight', 'icon-sm')}</span></a>`;
     };
@@ -47,13 +48,13 @@
     const grid = (list) => list.length ? `<div class="grid">${list.map((t, i) => trailCard(t, i)).join('')}</div>` : '<div class="empty">Nenhuma trilha aqui ainda.</div>';
 
     document.getElementById('main').innerHTML = `
-      ${V.hero({ eyebrow: 'Trilhas / Explorar', title: 'Catálogo de trilhas', sub: 'Trilhas das disciplinas do campus, dos projetos de extensão e de temas livres. Qualquer pessoa pode iniciar.' })}
+      ${V.hero({ eyebrow: 'Trilhas / Explorar · PUC Minas', title: 'Catálogo de trilhas', sub: 'Módulos correlatos às disciplinas de TI, projetos de extensão universitária e temas livres. Qualquer pessoa pode iniciar.' })}
       ${V.subnav('explorar')}
-      <div class="row" style="margin-bottom:var(--ds-space-4)">
-        <div class="search">${icon('search')}<label class="sr-only" for="q">Buscar trilhas, disciplinas ou projetos</label><input id="q" class="input" type="search" placeholder="Buscar trilhas, disciplinas ou projetos de extensão" autocomplete="off"><span class="kbd" aria-hidden="true">/</span></div>
-      </div>
-      <div class="pills" role="group" aria-label="Tipo de trilha" style="margin-bottom:var(--ds-space-6)">
-        ${[['todas', 'Tudo'], ['disciplina', 'Disciplinas do campus'], ['extensao', 'Extensão universitária'], ['livre', 'Tema livre']].map(([k, l]) => `<button class="pill" type="button" data-tipo="${k}" aria-pressed="${ui.tipo === k}">${l}</button>`).join('')}
+      <div class="catalog-bar">
+        <div class="search">${icon('search')}<label class="sr-only" for="q">Buscar trilhas, disciplinas ou projetos</label><input id="q" class="input" type="search" placeholder="Buscar trilhas, disciplinas (ex.: CC-204, AED, SQL) ou projetos de extensão" autocomplete="off"><span class="kbd" aria-hidden="true">/</span></div>
+        <div class="pills" role="group" aria-label="Tipo de trilha">
+          ${[['todas', 'Tudo'], ['disciplina', 'Disciplinas do campus'], ['extensao', 'Extensão universitária'], ['livre', 'Tema livre']].map(([k, l]) => `<button class="pill" type="button" data-tipo="${k}" aria-pressed="${ui.tipo === k}">${l}</button>`).join('')}
+        </div>
       </div>
       <div id="content"></div>
       <div class="alert alert--info">${icon('lock')}<span>Trilhas <b>privadas</b> não aparecem aqui: entra-se nelas por link de convite. Trilhas de turma só aparecem para quem é da turma.</span></div>`;
@@ -82,10 +83,10 @@
         box.innerHTML = themes.map((th) => section('Tema livre', esc(th), grid(livres().filter((t) => (t.theme || 'Outros') === th)))).join('') || '<div class="empty">Nenhuma trilha de tema livre.</div>';
       } else {
         const nDisc = catalog.filter((t) => t.kind === 'disciplina').length, nExt = catalog.filter((t) => t.kind === 'extensao').length;
-        const shortcut = (k, ic, title, sub, i) => `<a class="coll is-mine" href="?tipo=${k}" data-tipo-link="${k}" style="--i:${i}"><span class="eyebrow">${icon(ic, 'icon-sm')} ${sub}</span><span class="coll-name">${title}</span><span class="coll-meta"><span>Ver tudo</span>${icon('arrowRight', 'icon-sm')}</span></a>`;
+        const shortcut = (k, ic, title, sub, i) => `<a class="shortcut-card" href="?tipo=${k}" data-tipo-link="${k}" style="--i:${i}"><span class="shortcut-ico">${icon(ic)}</span><span class="shortcut-info"><b>${title}</b><span>${sub}</span></span>${icon('arrowRight', 'icon-sm')}</a>`;
         const recent = [...catalog].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 3);
         box.innerHTML = `
-          <div class="coll-grid" style="margin-bottom:var(--ds-space-6)">
+          <div class="shortcut-grid">
             ${shortcut('disciplina', 'book', 'Disciplinas do campus', `${discs.length} disciplinas · ${nDisc} trilhas`, 0)}
             ${shortcut('extensao', 'users', 'Extensão universitária', `${exts.length} projetos · ${nExt} trilhas`, 1)}
             ${shortcut('livre', 'compass', 'Tema livre', `${livres().length} trilhas`, 2)}

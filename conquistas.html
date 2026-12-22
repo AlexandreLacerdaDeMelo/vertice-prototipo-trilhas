@@ -76,12 +76,12 @@
     function certModal(id) {
       const c = V.certificates().find((x) => x.t.id === id); if (!c) return;
       modal(`<div class="certificate" id="certificate">
-          <img class="logo-light" src="assets/logo-claro.png" alt="Vértice" style="height:26px"><img class="logo-dark" src="assets/logo-escuro.png" alt="Vértice" style="height:26px">
-          <span class="eyebrow" style="margin-top:18px">Certificado de conclusão</span>
-          <p class="soft">Certificamos que</p><h2 style="font-size:30px;line-height:38px">${esc(DATA.me.name)}</h2>
+          <img class="logo-light" src="assets/logo-claro.png" alt="Vértice" style="height:28px"><img class="logo-dark" src="assets/logo-escuro.png" alt="Vértice" style="height:28px">
+          <span class="eyebrow" style="margin-top:16px">Certificado de conclusão · Vértice · PUC Minas</span>
+          <p class="soft">Certificamos que</p><h2 style="font-size:32px;line-height:40px">${esc(DATA.me.name)}</h2>
           <p class="soft">concluiu a trilha</p><h3 style="font-size:22px">${esc(c.t.title)}</h3>
           <p>entregando o Projeto Final <b>${esc(c.t.finalProject)}</b>${c.hours ? `, com carga de <b>${c.hours} horas</b> de extensão em ${esc(V.extension(c.t.extensionId).name)}` : ''}.</p>
-          <div class="cert-foot"><span>${esc(c.t.author.name)}<br><span class="soft">Autor da trilha</span></span><span>${esc(c.date)}<br><span class="soft">Código ${esc(c.code)}</span></span></div>
+          <div class="cert-foot"><span>${esc(c.t.author.name)}<br><span class="soft">Autor da trilha</span></span><span style="text-align:right">${esc(c.date)}<br><span class="soft mono" style="font-size:11px">${esc(c.code)}</span></span></div>
         </div>
         <div class="modal-actions no-print"><button class="btn btn-ghost" data-close type="button">Fechar</button><button class="btn btn-secondary" type="button" data-copy>${icon('copy')}Copiar link de verificação</button><button class="btn btn-primary" type="button" data-print>${icon('download')}Salvar PDF</button></div>`,
         (m) => {

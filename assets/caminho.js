@@ -105,7 +105,7 @@
   const BADGE = { aprovado: 'check', aguardando: 'clock', 'ia-pendente': 'sparkles', reprovado: 'x', bloqueado: 'lock' };
   const BALLOON = { atual: 'Começar', reprovado: 'Tentar de novo' };
   const passed = (v) => v === 'aprovado' || v === 'ia-pendente';
-  const TOP = 388, ROW = 146, BASE = 124, PRIZE_Y = 120, SWING = 88;
+  const TOP = 352, ROW = 130, BASE = 112, PRIZE_Y = 116, SWING = 88;
 
   // O prêmio é o certificado de Conquistas; aqui ele só é desenhado
   const certificate = `<svg viewBox="0 0 196 140" aria-hidden="true"><rect class="ct-paper" x="3" y="3" width="190" height="134" rx="6"/><rect class="ct-line" x="11" y="11" width="174" height="118" rx="3"/>

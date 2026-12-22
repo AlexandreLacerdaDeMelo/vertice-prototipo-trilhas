@@ -10,15 +10,27 @@
   <link rel="stylesheet" href="assets/app.css">
   <link rel="stylesheet" href="assets/caminho.css">
   <style>
-    .detail { display: grid; grid-template-columns: 1fr 340px; gap: var(--ds-space-5); align-items: start; }
-    @media (max-width: 980px) { .detail { grid-template-columns: 1fr; } }
-    .plan-step { display: grid; grid-template-columns: 36px 1fr; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--ds-divider); }
-    .plan-step:last-child { border-bottom: 0; }
-    .plan-num { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--ds-control-border); font-family: var(--ds-font-mono); font-size: 12px; }
+    .detail { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: var(--ds-space-5); align-items: start; }
+    .detail > aside { position: sticky; top: calc(var(--tb-h) + 16px); }
+    @media (max-width: 980px) { .detail { grid-template-columns: 1fr; } .detail > aside { position: static; } }
+    .plan-list { position: relative; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .plan-list::before { content: ''; position: absolute; left: 16px; top: 24px; bottom: 24px; width: 2px; background: var(--b-border-strong); }
+    .plan-step { position: relative; display: grid; grid-template-columns: 34px 1fr; gap: 14px; padding: 14px 16px 14px 0; border-bottom: 0; border-radius: var(--b-radius-sm); }
+    .plan-step > .stack {
+      padding: 14px 16px;
+      border-radius: var(--b-radius-sm);
+      background: var(--b-surface-tint);
+      border: 1px solid var(--b-border);
+    }
+    .plan-step.final > .stack { border-left: 3px solid var(--ds-action-bg); }
+    .plan-num { position: relative; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; margin-top: 12px; border-radius: 50%; border: 2px solid var(--b-border-strong); background: var(--ds-surface); font-family: var(--ds-font-mono); font-size: 12px; color: var(--ds-text-soft); }
     .plan-step.final .plan-num { background: var(--ds-action-bg); color: var(--ds-action-fg); border-color: var(--ds-text); }
-    .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
+    .kv { display: grid; grid-template-columns: auto 1fr; gap: 0 14px; font-size: 13px; margin: 0; }
+    .kv dt, .kv dd { padding: 8px 0; border-bottom: 1px solid color-mix(in oklab, var(--b-border) 60%, transparent); }
+    .kv dt:last-of-type, .kv dd:last-of-type { border-bottom: 0; }
     .kv dt { color: var(--ds-text-soft); }
-    .kv dd { margin: 0; font-weight: 500; }
+    .kv dd { margin: 0; font-weight: 500; text-align: right; }
+    .final-box { border-left: 4px solid var(--ds-action-bg); background: linear-gradient(135deg, var(--ds-surface) 0%, var(--b-surface-tint) 100%); }
   </style>
 </head>
 <body>
@@ -102,7 +114,7 @@
       else primary = `<button class="btn btn-primary" type="button" data-start>${icon('play')}Iniciar trilha</button>`;
 
       document.getElementById('main').innerHTML = `
-        <p style="margin-bottom:var(--ds-space-4)"><a href="${VTX.contextOf(t).href}">${icon('arrowLeft', 'icon-sm')} ${esc(VTX.contextOf(t).label)}</a></p>
+        <p style="margin-bottom:var(--ds-space-4)"><a href="${VTX.contextOf(t).href}" style="display:inline-flex;align-items:center;gap:5px;text-decoration:none;font-weight:500">${icon('arrowLeft', 'icon-sm')} ${esc(VTX.contextOf(t).label)}</a></p>
         <div class="detail">
           <div class="stack" style="gap:var(--ds-space-5)">
             <header class="hero" style="margin:0">
@@ -120,15 +132,15 @@
             ${inviteBanner()}
             ${prereqCard(missing)}
             ${remixBanner()}
-            <section class="card card-pad" aria-labelledby="h-final">
-              <span class="eyebrow">O que você vai construir</span>
+            <section class="card card-pad final-box" aria-labelledby="h-final">
+              <span class="eyebrow">${icon('target', 'icon-sm')} O que você vai construir</span>
               <h2 id="h-final" style="margin:4px 0 8px">Projeto Final</h2>
-              <p style="font-size:16px">${esc(t.finalProject)}</p>
+              <p style="font-size:15.5px;line-height:1.55">${esc(t.finalProject)}</p>
             </section>
             <section class="card card-pad" aria-labelledby="h-plan">
               <div class="section-head" style="margin-bottom:4px"><div><span class="eyebrow">${t.steps.length} steps · ${esc(t.duration)}</span><h2 id="h-plan">Plano da trilha</h2></div>${VTX.caminho.toggle()}</div>
               <div class="so-game">${t.steps.length ? VTX.caminho.xpHead(t, !en) : ''}${VTX.caminho.map(t, { previa: !en })}</div>
-              <div class="so-normal">${t.steps.map((s, i) => `
+              <div class="so-normal plan-list">${t.steps.map((s, i) => `
                 <div class="plan-step ${s.final ? 'final' : ''}">
                   <span class="plan-num">${s.final ? '◆' : i + 1}</span>
                   <div class="stack" style="gap:6px">

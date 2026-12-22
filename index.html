@@ -29,11 +29,34 @@
       const done = enrolled.filter((t) => isDone(t));
       const owned = allTrails().filter((t) => t.owner);
       const pending = state.corrections.length;
+      const focusTrail = active[0];
+      const resumeCard = focusTrail ? (() => {
+        const idx = VTX.currentStepIndex(focusTrail);
+        const curStep = focusTrail.steps[idx];
+        const en = state.enrollments[focusTrail.id];
+        const pct = VTX.progress(focusTrail);
+        const cx = VTX.contextOf(focusTrail);
+        return `<article class="resume-card" aria-label="Continuar estudando">
+          ${VTX.cover(focusTrail)}
+          <div class="resume-body">
+            <div class="resume-top">
+              <span class="eyebrow">${VTX.icon('play', 'icon-sm')} Continuar de onde parou</span>
+              <span class="badge ${cx.cls}">${VTX.icon(cx.icon)}${VTX.esc(cx.short)}</span>
+            </div>
+            <h2 class="resume-title">${VTX.esc(focusTrail.title)}</h2>
+            <p class="resume-step">${curStep ? `Step ${idx + 1} de ${focusTrail.steps.length}: <b>${VTX.esc(curStep.title)}</b>` : 'Em andamento'}${en.goal ? ` · meta: ${en.goal} step${en.goal > 1 ? 's' : ''}/sem.` : ''}</p>
+            <div class="resume-foot">
+              <div class="resume-prog">${VTX.bar(pct, true)}</div>
+              <a class="btn btn-primary" href="cursar.html?id=${focusTrail.id}">${VTX.icon('play')}Continuar agora</a>
+            </div>
+          </div>
+        </article>`;
+      })() : '';
       document.getElementById('main').innerHTML = `
         ${hero({
-          eyebrow: 'Trilhas / Minhas Trilhas',
+          eyebrow: 'Trilhas / Minhas Trilhas · PUC Minas',
           title: 'Aprenda construindo um <em class="hl">Projeto Final</em>',
-          sub: 'Cada step é uma entrega do seu projeto. Crie trilhas para estudar sozinho ou para ensinar quem quiser.',
+          sub: 'Cada step é uma entrega do seu projeto. Use trilhas correlatas às disciplinas de TI, projetos de extensão ou crie a sua.',
           actions: `<div class="stats" aria-label="Resumo">
               <div class="stat"><span class="stat-label">Cursando</span><span class="stat-value">${active.length}</span></div><span class="stat-div"></span>
               <div class="stat"><span class="stat-label">Criadas</span><span class="stat-value">${owned.length}</span></div><span class="stat-div"></span>
@@ -42,12 +65,13 @@
             <a class="btn btn-primary" href="criar.html">${icon('plus')}Criar trilha</a>`,
         })}
         ${subnav('minhas')}
-        ${idle.length || reviews.length ? `<div class="stack" style="gap:8px;margin-bottom:var(--ds-space-6)">
+        ${resumeCard}
+        ${idle.length || reviews.length ? `<div class="attention-strip">
           ${reviews.length ? `<div class="alert alert--info">${icon('users')}<span><b>${reviews.length} colega${reviews.length > 1 ? 's' : ''} aguardam sua revisão</b> em ${VTX.esc(VTX.trailById(reviews[0].trailId).title)}. <a href="cursar.html?id=${reviews[0].trailId}">Revisar</a></span></div>` : ''}
           ${idle.map((t) => `<div class="alert alert--warning">${icon('bell')}<span><b>${VTX.esc(t.title)}</b> está parada há ${state.enrollments[t.id].idle} dias. Sua meta é ${state.enrollments[t.id].goal || 1} step por semana. <a href="cursar.html?id=${t.id}">Retomar</a></span></div>`).join('')}
         </div>` : ''}
         ${recs.length ? `<section class="section" aria-labelledby="h-rec"><div class="section-head"><div><span class="eyebrow">Das suas turmas</span><h2 id="h-rec">Recomendadas pelo professor</h2></div></div>
-          <div class="stack">${recs.map((r) => { const t = VTX.trailById(r.trailId), c = VTX.course(r.courseId); return `<div class="card card-pad row" style="justify-content:space-between;gap:14px"><div class="stack" style="gap:4px"><span class="eyebrow">${VTX.esc(c.name)} · ${VTX.esc(r.by)} · ${VTX.esc(r.when)}</span><b style="font-family:var(--ds-font-serif);font-size:18px">${VTX.esc(t.title)}</b>${r.note ? `<span class="soft">“${VTX.esc(r.note)}”</span>` : ''}</div><a class="btn btn-secondary" href="trilha.html?id=${t.id}">Ver trilha ${icon('arrowRight', 'icon-sm')}</a></div>`; }).join('')}</div></section>` : ''}
+          <div class="stack">${recs.map((r) => { const t = VTX.trailById(r.trailId), c = VTX.course(r.courseId); return `<div class="rec-card"><div class="stack" style="gap:5px"><span class="eyebrow">${icon('grad', 'icon-sm')} ${VTX.esc(c.name)} · ${VTX.esc(r.by)} · ${VTX.esc(r.when)}</span><b style="font-family:var(--ds-font-serif);font-size:18px;font-weight:400">${VTX.esc(t.title)}</b>${r.note ? `<span class="rec-quote">“${VTX.esc(r.note)}”</span>` : ''}</div><a class="btn btn-secondary" href="trilha.html?id=${t.id}">Ver trilha ${icon('arrowRight', 'icon-sm')}</a></div>`; }).join('')}</div></section>` : ''}
         <section class="section" aria-labelledby="h-cursando">
           <div class="section-head"><div><span class="eyebrow">Em andamento</span><h2 id="h-cursando">Cursando</h2></div><a href="explorar.html">Explorar o catálogo ${icon('arrowRight', 'icon-sm')}</a></div>
           ${active.length ? `<div class="grid">${active.map((t, i) => trailCard(t, i, 'enrolled')).join('')}</div>` : `<div class="empty"><h3>Nenhuma trilha em andamento</h3><p>Encontre uma no <a href="explorar.html">catálogo</a>.</p></div>`}

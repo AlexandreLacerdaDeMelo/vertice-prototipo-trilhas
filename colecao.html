@@ -51,7 +51,7 @@
         : '';
 
       main.innerHTML = `
-        <p style="margin-bottom:var(--ds-space-4)"><a href="explorar.html?tipo=${d ? 'disciplina' : 'extensao'}">${icon('arrowLeft', 'icon-sm')} ${d ? 'Disciplinas do campus' : 'Extensão universitária'}</a></p>
+        <p style="margin-bottom:var(--ds-space-4)"><a href="explorar.html?tipo=${d ? 'disciplina' : 'extensao'}" style="display:inline-flex;align-items:center;gap:5px;text-decoration:none;font-weight:500">${icon('arrowLeft', 'icon-sm')} ${d ? 'Disciplinas do campus' : 'Extensão universitária'}</a></p>
         ${V.hero({
           eyebrow: d ? `Disciplina do campus · ${esc(d.code)} · ${esc(d.period)}` : 'Projeto de extensão universitária',
           title: esc(d ? d.name : x.name),
